@@ -65,6 +65,12 @@ pub fn check_widget_status(command: &DMICommand) -> String {
     if command.request_type != DMIRequestType::Observation {
         return fail_response(&REQUEST_TYPE_UNSUPPORTED, command.complexity);
     }
+    status_response(command)
+}
+
+/// 按三个详细等级组装组件状态应答，OBSERVATION 与 ACCESS 共用。
+/// Shared status assembly used by both OBSERVATION and ACCESS replies.
+pub fn status_response(command: &DMICommand) -> String {
     let records = crate::ui::id::list_id();
     let Some(record) = records.iter().find(|record| record.id == command.target_id) else {
         return fail_response(&TARGET_ID_INVALID, command.complexity);

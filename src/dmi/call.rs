@@ -1,9 +1,11 @@
 //! 命令的统一接收与转发：解析命令、构造应答、按接口名调用实现。
 //! Unified command intake: contract types, parsing, tiered responses, calling.
 
+use crate::dmi::access;
 use crate::dmi::interface;
 use crate::ui::id::DMIId;
 use serde_json::{Map, Value};
+use std::sync::mpsc::Sender;
 
 // ============================================================================
 // 请求契约 Command contract
@@ -131,6 +133,13 @@ pub const TARGET_ID_MISMATCH: DMIFailure = DMIFailure {
     reason: "Target id not accepted.",
     suggestion: "System interfaces take target id 0.",
 };
+/// ACCESS 需要跨帧执行，只能通过运行时控制台通道使用。
+/// ACCESS spans frames, so it only runs through the runtime console.
+pub const ACCESS_REQUIRES_RUNTIME: DMIFailure = DMIFailure {
+    code: "ACCESS_REQUIRES_RUNTIME",
+    reason: "Access requires the runtime console channel.",
+    suggestion: "Send ACCESS commands through the runtime console.",
+};
 
 // ============================================================================
 // 解析 Parsing
@@ -199,6 +208,26 @@ fn parse_command(raw: &str) -> Result<DMICommand, DMIFailure> {
 // 应答构造 Response builders（集中两函数，禁止散落拼串）
 // ============================================================================
 
+/// 失败应答（动态文案版）：描述与建议可携带具体编号等运行时信息。
+/// Failure response with dynamic reason and suggestion strings.
+pub fn fail_response_dynamic(
+    reason: String,
+    code: &str,
+    suggestion: String,
+    complexity: DMIComplexity,
+) -> String {
+    let mut object = Map::new();
+    object.insert("result".to_owned(), Value::String("FAILED".to_owned()));
+    if complexity >= DMIComplexity::Standard {
+        object.insert("reason".to_owned(), Value::String(reason));
+        object.insert("error_code".to_owned(), Value::String(code.to_owned()));
+    }
+    if complexity >= DMIComplexity::Complex {
+        object.insert("suggestion".to_owned(), Value::String(suggestion));
+    }
+    Value::Object(object).to_string()
+}
+
 /// 成功应答：result 恒在首位，其余键值按传入顺序写入。
 /// Success response: result first, then pairs in the given order.
 pub fn ok_response(pairs: Vec<(String, Value)>) -> String {
@@ -240,11 +269,48 @@ pub fn call_dmi(command: &str) -> String {
         Ok(parsed) => parsed,
         Err(failure) => return fail_response(&failure, DMIComplexity::Standard),
     };
+    respond(&parsed)
+}
+
+/// 按接口名与请求类型生成本帧内可完成的应答。
+/// Builds any response that completes inside the current frame.
+fn respond(parsed: &DMICommand) -> String {
     match parsed.interface.as_str() {
-        "greet" => interface::greet(&parsed),
-        "check_widget_status" => interface::check_widget_status(&parsed),
+        "greet" => interface::greet(parsed),
+        "check_widget_status" => {
+            if parsed.request_type == DMIRequestType::Access {
+                // 同步入口无法跨帧推进会话，明确拒绝。
+                // The synchronous entry cannot span frames, so refuse.
+                fail_response(&ACCESS_REQUIRES_RUNTIME, parsed.complexity)
+            } else {
+                interface::check_widget_status(parsed)
+            }
+        }
         _ => fail_response(&INTERFACE_NOT_FOUND, parsed.complexity),
     }
+}
+
+/// 带回执通道的执行入口：控制台线程用它投递命令。
+/// Channel-aware entry used by the console reader thread.
+/// ACCESS 类型交给跨帧会话，其余类型当帧应答并立即送回。
+/// ACCESS hands off to the session runner; everything else replies now.
+pub fn execute(command: &str, reply: Sender<String>) {
+    let parsed = match parse_command(command) {
+        Ok(parsed) => parsed,
+        Err(failure) => {
+            let _ = reply.send(fail_response(&failure, DMIComplexity::Standard));
+            return;
+        }
+    };
+    let wants_access =
+        parsed.interface == "check_widget_status" && parsed.request_type == DMIRequestType::Access;
+    if wants_access {
+        // 校验失败会在 start_access 内部直接送回错误应答。
+        // Validation failures are answered inside start_access.
+        access::start_access(&parsed, Some(reply));
+        return;
+    }
+    let _ = reply.send(respond(&parsed));
 }
 
 #[cfg(test)]
@@ -293,6 +359,16 @@ mod tests {
         let response = call_dmi(complex);
         assert!(response.contains("\"suggestion\""), "complex 档必须带建议");
         assert!(response.starts_with("{\"result\":\"FAILED\""), "result 必须首位");
+    }
+
+    /// 同步入口 call_dmi 拒绝 ACCESS 请求，返回 ACCESS_REQUIRES_RUNTIME。
+    /// The synchronous entry refuses ACCESS with a dedicated code.
+    #[test]
+    fn hardcoded_access_is_refused() {
+        let response = call_dmi(
+            "{\"request_type\":\"ACCESS\",\"interface\":\"check_widget_status\",\"target_id\":0,\"complexity\":\"standard\"}",
+        );
+        assert!(response.contains("ACCESS_REQUIRES_RUNTIME"), "{response}");
     }
 
     /// 非法输入返回各自的错误码，解析失败统一按 standard 返回。

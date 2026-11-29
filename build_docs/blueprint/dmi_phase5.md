@@ -10,8 +10,9 @@
 1. egui 0.37 没有公开的系统级事件注入通道（`begin_pass` 每帧重建输入状态、
    弹出层开关接口是 `pub(crate)`、eframe 不暴露下一帧 `RawInput`），
    因此 Access 用"虚拟动作队列 + 组件配合"实现，效果与真人操作等价；
-2. `DMISelect` 的弹出层用 `egui::Popup` 自实现，显示效果与可自定义程度
-   保持与使用 egui 接口时一致；
+2. `DMISelect` 继续使用 egui 的 `ComboBox`，弹出层的开合通过公开接口
+   `Popup::toggle_id` 与 `Popup::close_all` 控制；显示效果与可自定义能力
+   与直接调用 egui 接口完全相同（因为走的就是同一套 egui 组件）；
 3. 硬编码调用遇到 ACCESS 返回 `ACCESS_REQUIRES_RUNTIME`；
 4. 操作依据只有记录本身的两个字段：`parent` 的第二个元素是"上级功能名"，
    `function` 是"本组件功能名 → 触及方式列表"。功能映射为空时无法操作，
@@ -125,18 +126,18 @@ pub fn step_sessions(ctx: &egui::Context);
 
 状态记录（`observe`）同步反映虚拟动作：被点击的帧 `clicked` 为 `true` 等。
 
-## 5. `DMISelect` 用 `egui::Popup` 自实现弹出层
+## 5. `DMISelect` 的弹出层控制方式
 
-ComboBox 的弹出层开关状态存放在 `Memory::popups`，接口是 `pub(crate)`，
-外部无法控制开合，虚拟点击也就无法让选项出现。
-`DMISelect` 改为"自绘组合按钮 + `egui::Popup`"：
+ComboBox 自己管理弹出层的开合，但相关状态可以通过公开接口操作：
 
-- 按钮外观沿用 `DMIButton` 的样式参数（底色、描边、圆角、悬停反馈），
-  与现状一致；
-- 开合状态保存在 `ctx.data` 的临时表（公开 API），键由组件编号派生；
-- 弹出层内容沿用 `selectable_label` 列表，选项命名、`individual_ids`、
-  `grouped` 三层编号语义完全不变；
-- 可自定义项（宽度、占位文本、弹出内容）与 egui 接口能力对齐。
+- ComboBox 的按钮身份等于 `ui.make_persistent_id(id_salt)`（0.37 源码实现），
+  本库登记的 id 盐就是组件的 `label`，因此按钮身份可以在绘制前后稳定推导；
+- 弹出层状态键等于按钮身份再附加 `"popup"` 后缀（`Id::with` 是公开方法）；
+- 开合用公开的 `Popup::toggle_id(ctx, popup_id)` 切换，
+  点选后用 `Popup::close_all(ctx)` 收起；
+- 因此 `DMISelect` 内部保持使用 `ComboBox`，显示效果、宽度、弹出样式、
+  可自定义能力与直接调用 egui 接口完全一致；虚拟点击被组件消费时，
+  等价于真人点击了同一个 ComboBox。
 
 ## 6. `call_dmi` 与命令通道
 
@@ -167,7 +168,7 @@ ComboBox 的弹出层开关状态存放在 `Memory::popups`，接口是 `pub(cra
 | --- | --- |
 | 虚拟点击与真实点击并发 | 动作读取即消费、状态用"或"逻辑合并，两路输入互不覆盖 |
 | 弹窗打开需要额外帧 | 每个动作固定等待 2 帧再校验，60 帧上限足够 |
-| `DMISelect` 换实现引起外观差异 | 按钮样式沿用现有令牌参数；注册表面板目视核对 |
+| 弹出层状态键依赖 ComboBox 内部约定（`with("popup")`） | 该约定在 0.37 源码中唯一且稳定；升级 egui 版本时以 `ComboBox::is_open` 公开接口做回归自检 |
 | 会话回执时控制台线程已超时离开 | 发送失败直接丢弃，无悬挂资源 |
 | 普通组件功能映射为空导致 ACCESS 不可用 | 这是设计决定（空即 FUNCTION_NOT_FOUND）；文档给出预登记功能的用法示例 |
 

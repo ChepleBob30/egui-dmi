@@ -1,15 +1,16 @@
 //! 运行时控制台：在终端输入和界面绘制循环之间传递命令。
 //! Runtime console: terminal JSON lines bridged to the UI frame loop.
 
-use crate::dmi::call::{DMIComplexity, DMIFailure, call_dmi, fail_response};
+use crate::dmi::access;
+use crate::dmi::call::{self, DMIComplexity, DMIFailure, fail_response};
 use egui::{Context, Ui};
 use std::io::{Stdin, Write};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-/// 控制台应答等待超时（秒），裁决 2 定为 10 秒。
-/// Console response timeout in seconds, fixed at ten by ruling 2.
+/// 等待一条命令结果的最长时间，取值 10 秒。
+/// Console response timeout in seconds, fixed at ten.
 pub const CONSOLE_TIMEOUT_SECONDS: f32 = 10.0;
 
 /// 控制台层错误：UI 未在超时内消费命令（区别于 call_dmi 的命令级错误）。
@@ -57,24 +58,23 @@ impl DMIConsole {
         Self { shared }
     }
 
-    /// 每帧结束时调用：取出全部命令，逐条执行并送回各自的结果。
-    /// Frame-start pump: run every queued command within this frame.
-    pub fn pump(&self, _ui: &mut Ui) {
+    /// 每帧绘制结束时调用：取出全部命令逐条执行，随后推进 Access 会话。
+    /// Frame-end pump: run queued commands, then advance access sessions.
+    pub fn pump(&self, ui: &mut Ui) {
         let batch: Vec<(String, Sender<String>)> = {
             let mut inbox = self
                 .shared
                 .inbox
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            if inbox.is_empty() {
-                return;
-            }
             std::mem::take(&mut *inbox)
         };
         for (command, sender) in batch {
-            let response = call_dmi(&command);
-            let _ = sender.send(response);
+            call::execute(&command, sender);
         }
+        // 会话推进不受空队列影响：命令执行后仍需逐帧处理跨帧会话。
+        // Sessions advance every frame, even when no new command arrived.
+        access::step_sessions(ui.ctx());
     }
 }
 

@@ -31,6 +31,7 @@ egui-dmi/
 │   │   └── components.rs          # 七种封装组件（单文件）：
 │   │                              #   组件通过 dmi_name 方法声明注册名称，未声明名称的组件不注册；
 │   │                              #   show() 结束时把组件当前状态写入 dmi/observe.rs 的记录表；
+│   │                              #   show() 中消费虚拟动作，虚拟点击与真实点击同等生效；
 │   │                              #   DMIUpdate 是纯数据返回值 {id, clicked, changed}，
 │   │                              #     egui 的 Response 不会传出 show()；
 │   │                              #   DMIButton 自行绘制，支持主要、次要、危险、文字四种样式；
@@ -51,6 +52,9 @@ egui-dmi/
 │       │                          #   同一时间只处理一条命令；每条命令有专属的返回通道
 │       │                          #     （为它单独创建的 mpsc 发送端与接收端）；
 │       │                          #   超过 10 秒没有结果时返回 CONSOLE_TIMEOUT。
+│       ├── access.rs              # Access 跨帧会话：虚拟动作队列（post_action/take_actions）
+│       │                          #   与会话推进（start_access/step_sessions），按上级功能名与
+│       │                          #   功能映射逐层模拟操作，触及目标后返回状态应答。
 │       └── observe.rs             # 组件状态记录表：组件每帧绘制时把类型专属信息、
 │                                  #   交互状态、位置矩形和可见性写入此表；
 │                                  #   读取类接口 check_widget_status 从这里取数据；
@@ -78,6 +82,11 @@ egui-dmi/
 
 ## 变更记录说明
 
+- 2026-11-29：Access 接口实现完成。新增 `src/dmi/access.rs` 虚拟动作队列与跨帧会话；
+  七种组件在 `show()` 中消费虚拟动作；下拉弹出层通过公开的
+  `Popup::toggle_id`/`close_all` 控制，保持使用 egui 的 `ComboBox`；
+  `call_dmi` 对 ACCESS 返回 `ACCESS_REQUIRES_RUNTIME`，运行时控制台支持完整会话；
+  demo 预登记 `save_button` 功能用于端到端演示。
 - 2026-11-29：`DMIRecord.parent` 的第二元素从 `UIEntry` 改为字符串，
   记录"触及本条目要执行的上级功能名"；根组件占位值改为常量 `ROOT_FUNCTION`
   （字符串 `"Direct"`），`UIEntry::Direct` 变体随之移除；

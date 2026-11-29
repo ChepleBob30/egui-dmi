@@ -1,6 +1,6 @@
 # DMI 接口错误列表
 
-本文件列出 `call_dmi` 函数可能返回的全部错误。每条错误包含四部分：
+本文件列出 DMI 接口调用（`call_dmi` 函数与运行时控制台通道）可能返回的全部错误。每条错误包含四部分：
 错误代码、描述、建议、触发条件。表中英文引号内的文字是程序实际返回的
 原文（`reason` 与 `suggestion` 字段的内容），括号内是中文说明。
 
@@ -27,6 +27,9 @@
 | `REQUEST_TYPE_UNSUPPORTED` | "Interface mode unsupported."（该接口不支持这种请求类型） | "Call greet with request_type OBSERVATION."（用 OBSERVATION 类型调用 greet；对其他接口，把建议里的接口名替换成实际调用的名称） | 接口本身存在，但它不支持请求所用的类型。目前 `greet` 和 `check_widget_status` 都只支持 OBSERVATION，对它们发送 ACCESS 或 STATE 会触发本错误。 |
 | `TARGET_ID_MISMATCH` | "Target id not accepted."（该接口不接受这个目标编号） | "System interfaces take target id 0."（系统级接口要使用 0 号） | `greet` 是系统级接口，只接受 `target_id` 为 0；传入其他编号会触发本错误。 |
 | `CONSOLE_TIMEOUT` | "Console timeout."（控制台等待超时） | "Check that the app calls DMIConsole::pump each frame."（检查应用是否在每帧绘制结束时调用 DMIConsole::pump） | 仅出现在运行时控制台通道：命令已经进入待处理队列，但界面在 10 秒内没有执行 `pump` 处理它，控制台线程等待结果超时。硬编码调用不会产生本错误。 |
+| `ACCESS_REQUIRES_RUNTIME` | "Access requires the runtime console channel."（ACCESS 请求需要运行时控制台通道） | "Send ACCESS commands through the runtime console."（请通过运行时控制台发送 ACCESS 命令） | ACCESS 类型的请求需要跨越多帧才能完成，而同步的 `call_dmi` 函数只能当帧返回。通过 `call_dmi` 发送 ACCESS 命令时返回本错误；运行时控制台通道不受此限制。 |
+| `FUNCTION_NOT_FOUND` | "Function not found."（找不到功能） | "Rewrite the function of widget {id}."（建议中会带上具体编号，提示为该组件重新登记功能） | ACCESS 会话需要用到功能映射而解析失败的情况：目标组件的功能映射为空；路径中某个子条目登记的上级功能名在上级组件的功能映射里不存在。 |
+| `MANIPULATION_FAILED` | "Failed to manipulate {id} widget."（描述中带上具体编号，表示操作过程失败） | "Try again later and check whether 'target id' is filled in accurately."（稍后重试，并核对 target id 是否填写准确） | ACCESS 会话在操作过程中失败：需要操作的组件在重试预算（60 帧）内始终没有出现，或者功能里登记的触及方式是本阶段不支持的拖拽、按键。 |
 
 ## 补充说明
 

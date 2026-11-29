@@ -1,7 +1,9 @@
 //! DMI 组件：对 egui 基础控件的声明式封装，统一颜色与圆角风格。
 //! DMI components: declarative wrappers over egui base widgets.
 
+use crate::dmi::access;
 use crate::dmi::observe::{self, DMIBasics, DMIFlags, DMIWidgetSnapshot};
+use crate::ui::UIEntry;
 use crate::ui::design::DesignLanguages;
 use crate::ui::id::{self, DMIId, DMIWidgetKind};
 use egui::{
@@ -11,14 +13,35 @@ use egui::{
 use egui::emath::Numeric;
 use std::ops::RangeInclusive;
 
-/// 未声明名称的组件不登记；功能映射保存在编号注册表一层。
-/// Unnamed widgets stay unregistered; the id layer owns the function map.
-fn register(egui_id: Id, kind: DMIWidgetKind, name: &Option<String>) -> DMIId {
+/// 未声明名称的组件不登记；功能映射随登记写入注册表。
+/// Unnamed widgets stay unregistered; the function map is stored on register.
+fn register(
+    egui_id: Id,
+    kind: DMIWidgetKind,
+    name: &Option<String>,
+    function: &[(&str, &[UIEntry])],
+) -> DMIId {
     let Some(given) = name else {
         return DMIId::SYSTEM;
     };
-    id::allocate(egui_id, kind, given.as_str(), &[])
+    id::allocate(egui_id, kind, given.as_str(), function)
 }
+
+/// 下拉父号由实现代码声明的功能：展开弹出层。
+/// Select parent capability declared by the implementation.
+const SELECT_FUNCTION: [(&str, &[UIEntry]); 1] = [("expand", &[UIEntry::LeftClick])];
+/// 单选组父号由实现代码声明的功能：经由成员点选。
+/// Radio group parent capability declared by the implementation.
+const RADIO_GROUP_FUNCTION: [(&str, &[UIEntry]); 1] = [("select", &[UIEntry::LeftClick])];
+/// 下拉选项由实现代码声明的功能：点选该项。
+/// Select option capability declared by the implementation.
+const PICK_FUNCTION: [(&str, &[UIEntry]); 1] = [("pick", &[UIEntry::LeftClick])];
+/// 单选组成员由实现代码声明的功能：点选该成员。
+/// Radio member capability declared by the implementation.
+const RADIO_MEMBER_FUNCTION: [(&str, &[UIEntry]); 1] = [("select", &[UIEntry::LeftClick])];
+/// 分组组头由实现代码声明的功能：仅有悬停反馈。
+/// Group header capability declared by the implementation.
+const GROUP_HEADER_FUNCTION: [(&str, &[UIEntry]); 1] = [("hover", &[UIEntry::Hover])];
 
 // ============================================================================
 // 统一返回载体 DMI update
@@ -151,13 +174,15 @@ impl<'a> DMIButton<'a> {
         let (rect, response) = ui.allocate_at_least(size, Sense::hover());
         let response =
             if self.enabled { ui.interact(rect, response.id, Sense::click()) } else { response };
+        let actions = access::take_actions(response.id);
+        let hovered = response.hovered() || access::hovered_by_actions(&actions);
         // 状态优先级：禁用 > 按下 > 悬停 > 常态。
         // State priority: disabled > pressed > hover > idle.
         let fill = if !self.enabled {
             colors.disabled_of(base)
         } else if response.is_pointer_button_down_on() {
             colors.pressed_of(base)
-        } else if response.hovered() {
+        } else if hovered {
             colors.hover_of(base)
         } else {
             base
@@ -185,17 +210,17 @@ impl<'a> DMIButton<'a> {
             Some(hover_text) => response.on_hover_text(hover_text.clone()),
             None => response,
         };
-        let dmi_id = register(response.id, DMIWidgetKind::Button, &self.dmi_name);
+        let dmi_id = register(response.id, DMIWidgetKind::Button, &self.dmi_name, &[]);
         observe::observe(
             dmi_id,
             DMIWidgetSnapshot {
                 basics: DMIBasics::Button { text: self.text.to_owned() },
-                flags: DMIFlags::from_response(&response, self.enabled),
+                flags: DMIFlags::from_response(&response, self.enabled).with_actions(&actions),
                 rect: observe::response_rect(&response),
                 visible: response.visible(),
             },
         );
-        let clicked = response.clicked();
+        let clicked = response.clicked() || access::clicked_by_actions(&actions);
         DMIUpdate::new(dmi_id, clicked, clicked)
     }
 }
@@ -273,7 +298,8 @@ impl<'a> DMILabel<'a> {
         };
         // 匿名标签不登记：显示文本频繁变动，登记会反哺编号表自我增长。
         // Unnamed labels skip registration to stop registry self-amplification.
-        let dmi_id = register(response.id, DMIWidgetKind::Label, &self.dmi_name);
+        let actions = access::take_actions(response.id);
+        let dmi_id = register(response.id, DMIWidgetKind::Label, &self.dmi_name, &[]);
         observe::observe(
             dmi_id,
             DMIWidgetSnapshot {
@@ -286,7 +312,7 @@ impl<'a> DMILabel<'a> {
                     _ => "body",
                 },
             },
-                flags: DMIFlags::from_response(&response, true),
+                flags: DMIFlags::from_response(&response, true).with_actions(&actions),
                 rect: observe::response_rect(&response),
                 visible: response.visible(),
             },
@@ -366,7 +392,11 @@ impl<'a> DMITextInput<'a> {
             .stroke(Stroke::new(1.0, tokens.colors.separator))
             .corner_radius(tokens.spacing.corner(tokens.spacing.radius_sm));
         let response = ui.add(edit.frame(frame));
-        let dmi_id = register(response.id, DMIWidgetKind::TextInput, &self.dmi_name);
+        let actions = access::take_actions(response.id);
+        if access::clicked_by_actions(&actions) || access::focus_by_actions(&actions) {
+            response.request_focus();
+        }
+        let dmi_id = register(response.id, DMIWidgetKind::TextInput, &self.dmi_name, &[]);
         observe::observe(
             dmi_id,
             DMIWidgetSnapshot {
@@ -375,7 +405,7 @@ impl<'a> DMITextInput<'a> {
                 placeholder: self.placeholder.clone(),
                 password: self.password,
             },
-                flags: DMIFlags::from_response(&response, self.enabled),
+                flags: DMIFlags::from_response(&response, self.enabled).with_actions(&actions),
                 rect: observe::response_rect(&response),
                 visible: response.visible(),
             },
@@ -437,7 +467,12 @@ impl<'a> DMICheckbox<'a> {
             Some(hover_text) => response.on_hover_text(hover_text.clone()),
             None => response,
         };
-        let dmi_id = register(response.id, DMIWidgetKind::Checkbox, &self.dmi_name);
+        let actions = access::take_actions(response.id);
+        let virtual_flip = self.enabled && access::clicked_by_actions(&actions);
+        if virtual_flip {
+            *self.checked = !*self.checked;
+        }
+        let dmi_id = register(response.id, DMIWidgetKind::Checkbox, &self.dmi_name, &[]);
         observe::observe(
             dmi_id,
             DMIWidgetSnapshot {
@@ -445,12 +480,14 @@ impl<'a> DMICheckbox<'a> {
                 text: self.text.to_owned(),
                 checked: *self.checked,
             },
-                flags: DMIFlags::from_response(&response, self.enabled),
+                flags: DMIFlags::from_response(&response, self.enabled).with_actions(&actions),
                 rect: observe::response_rect(&response),
                 visible: response.visible(),
             },
         );
-        DMIUpdate::from_parts(dmi_id, &response)
+        let clicked = response.clicked() || virtual_flip;
+        let changed = response.changed() || virtual_flip;
+        DMIUpdate::new(dmi_id, clicked, changed)
     }
 }
 
@@ -506,14 +543,15 @@ impl<'a> DMIRadio<'a> {
     pub fn show(self, ui: &mut Ui) -> DMIUpdate {
         let radio = RadioButton::new(self.selected, self.text);
         let response = ui.add_enabled(self.enabled, radio);
-        let clicked = response.clicked();
+        let actions = access::take_actions(response.id);
+        let clicked = response.clicked() || (self.enabled && access::clicked_by_actions(&actions));
         // 组模式：组名第一次出现时分配父编号，成员按"组名_选项文本"得到子编号。
         // Group mode: first sighting issues the shared parent id; this widget
         // takes a dotted child id named "<group>_<option>".
         let dmi_id = match &self.group {
             Some(group_name) => {
                 let parent_id =
-                    id::allocate(response.id, DMIWidgetKind::Radio, group_name, &[]);
+                    id::allocate(response.id, DMIWidgetKind::Radio, group_name, &RADIO_GROUP_FUNCTION);
                 let child_name = format!("{group_name}_{}", sanitize_name(self.text));
                 id::allocate_child(
                     response.id,
@@ -521,10 +559,10 @@ impl<'a> DMIRadio<'a> {
                     &child_name,
                     parent_id,
                     "select",
-                    &[],
+                    &RADIO_MEMBER_FUNCTION,
                 )
             }
-            None => register(response.id, DMIWidgetKind::Radio, &self.dmi_name),
+            None => register(response.id, DMIWidgetKind::Radio, &self.dmi_name, &[]),
         };
         observe::observe(
             dmi_id,
@@ -540,7 +578,7 @@ impl<'a> DMIRadio<'a> {
                         selected: self.selected,
                     }
                 },
-                flags: DMIFlags::from_response(&response, self.enabled),
+                flags: DMIFlags::from_response(&response, self.enabled).with_actions(&actions),
                 rect: observe::response_rect(&response),
                 visible: response.visible(),
             },
@@ -634,6 +672,7 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
         // Collected for registration: group headers and options with slot info.
         let mut drawn_groups: Vec<(String, Id)> = Vec::new();
         let mut drawn_options: Vec<(Option<usize>, String, bool, Response)> = Vec::new();
+        let mut virtual_pick = false;
         let outer = ui.add_enabled_ui(self.enabled, |ui| {
             combo.show_ui(ui, |ui| {
                 if self.groups.is_empty() {
@@ -641,10 +680,16 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                         let option_response =
                             ui.selectable_label(option == self.current, option.to_string());
                         let option_selected = option == self.current;
-                        let option_clicked = option_response.clicked();
+                        let option_actions = access::take_actions(option_response.id);
+                        let real_click = option_response.clicked();
+                        let option_clicked =
+                            real_click || access::clicked_by_actions(&option_actions);
                         drawn_options.push((None, option.to_string(), option_selected, option_response));
                         if option_clicked {
                             picked = Some(option.clone());
+                            if !real_click {
+                                virtual_pick = true;
+                            }
                         }
                     }
                 } else {
@@ -655,12 +700,16 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                             egui::Label::new(RichText::new(*group_name).weak().small())
                                 .selectable(false),
                         );
+                        let _header_actions = access::take_actions(header.id);
                         drawn_groups.push(((*group_name).to_owned(), header.id));
                         for option in *group_options {
                             let option_response =
                                 ui.selectable_label(option == self.current, option.to_string());
                             let option_selected = option == self.current;
-                            let option_clicked = option_response.clicked();
+                            let option_actions = access::take_actions(option_response.id);
+                            let real_click = option_response.clicked();
+                            let option_clicked =
+                                real_click || access::clicked_by_actions(&option_actions);
                             drawn_options.push((
                                 Some(group_index),
                                 option.to_string(),
@@ -669,6 +718,9 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                             ));
                             if option_clicked {
                                 picked = Some(option.clone());
+                                if !real_click {
+                                    virtual_pick = true;
+                                }
                             }
                         }
                     }
@@ -677,7 +729,19 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
             })
         });
         let inner = outer.inner;
-        let dmi_id = register(inner.response.id, DMIWidgetKind::Select, &self.dmi_name);
+        let actions = access::take_actions(inner.response.id);
+        if self.enabled && access::clicked_by_actions(&actions) {
+            // 虚拟点击切换弹出层开合，与真人点击使用同一状态机制。
+            // Virtual clicks toggle the popup through egui's own state.
+            egui::Popup::toggle_id(ui.ctx(), inner.response.id.with("popup"));
+        }
+        if virtual_pick {
+            // 虚拟点选后收起弹出层，等价于真人点选后的自动收起。
+            // Close the popup after a simulated pick, like a real click.
+            egui::Popup::close_all(ui.ctx());
+        }
+        let clicked = inner.response.clicked() || access::clicked_by_actions(&actions);
+        let dmi_id = register(inner.response.id, DMIWidgetKind::Select, &self.dmi_name, &SELECT_FUNCTION);
         // 分组模式自动启用小数编号：组领 父号.n，组内选项领 父号.n.m。
         // Grouped mode implies dotted ids: groups parent.n, options parent.n.m.
         if self.individual_ids || !self.groups.is_empty() {
@@ -691,7 +755,7 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                     &child_name,
                     dmi_id,
                     "expand",
-                    &[],
+                    &GROUP_HEADER_FUNCTION,
                 );
                 group_entries.push((child_name, child_id));
             }
@@ -707,7 +771,7 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                     &child_name,
                     parent_id,
                     "expand",
-                    &[],
+                    &PICK_FUNCTION,
                 );
                 observe::observe(
                     child_id,
@@ -735,12 +799,12 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                 current: self.current.to_string(),
                 options: self.options.iter().map(ToString::to_string).collect(),
             },
-                flags: DMIFlags::from_response(&inner.response, self.enabled),
+                flags: DMIFlags::from_response(&inner.response, self.enabled).with_actions(&actions),
                 rect: observe::response_rect(&inner.response),
                 visible: inner.response.visible(),
             },
         );
-        DMIUpdate::new(dmi_id, inner.response.clicked(), changed)
+        DMIUpdate::new(dmi_id, clicked, changed)
     }
 }
 
@@ -802,7 +866,11 @@ impl<'a, Value: Numeric> DMISlider<'a, Value> {
             Some(hover_text) => response.on_hover_text(hover_text.clone()),
             None => response,
         };
-        let dmi_id = register(response.id, DMIWidgetKind::Slider, &self.dmi_name);
+        let actions = access::take_actions(response.id);
+        if access::clicked_by_actions(&actions) || access::focus_by_actions(&actions) {
+            response.request_focus();
+        }
+        let dmi_id = register(response.id, DMIWidgetKind::Slider, &self.dmi_name, &[]);
         observe::observe(
             dmi_id,
             DMIWidgetSnapshot {
@@ -812,12 +880,13 @@ impl<'a, Value: Numeric> DMISlider<'a, Value> {
                 minimum: range_start,
                 maximum: range_end,
             },
-                flags: DMIFlags::from_response(&response, true),
+                flags: DMIFlags::from_response(&response, true).with_actions(&actions),
                 rect: observe::response_rect(&response),
                 visible: response.visible(),
             },
         );
-        DMIUpdate::from_parts(dmi_id, &response)
+        let clicked = response.clicked() || access::clicked_by_actions(&actions);
+        DMIUpdate::new(dmi_id, clicked, response.changed())
     }
 }
 

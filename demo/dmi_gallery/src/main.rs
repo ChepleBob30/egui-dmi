@@ -76,6 +76,14 @@ impl GalleryApp {
     /// Initializes from context: installs design language, sets defaults.
     fn new(creation_context: &eframe::CreationContext<'_>) -> Self {
         DesignLanguages::install(&creation_context.egui_ctx);
+        // 预登记 save_button 的功能映射，让 ACCESS 接口可以模拟点击它。
+        // Pre-declares the save button capability for ACCESS simulation.
+        egui_dmi::ui::id::allocate(
+            egui::Id::NULL.with("predeclare_save_button"),
+            egui_dmi::ui::DMIWidgetKind::Button,
+            "save_button",
+            &[("save", &[egui_dmi::ui::UIEntry::LeftClick])],
+        );
         let console = DMIConsole::spawn(&creation_context.egui_ctx);
         Self {
             console,
