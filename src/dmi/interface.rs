@@ -86,6 +86,30 @@ pub fn status_response(command: &DMICommand) -> String {
     if command.complexity >= DMIComplexity::Standard {
         pairs.push(("enabled".to_owned(), Value::Bool(snapshot.flags.enabled)));
         pairs.push(("widget_function".to_owned(), function_json(&record.function)));
+        // 基本信息按组件类型追加：状态字段与候选、范围一并输出。
+        // Type-specific state fields join the standard tier.
+        match &snapshot.basics {
+            crate::dmi::observe::DMIBasics::Checkbox { checked, .. } => {
+                pairs.push(("checked".to_owned(), Value::Bool(*checked)));
+            }
+            crate::dmi::observe::DMIBasics::Radio { selected, .. }
+            | crate::dmi::observe::DMIBasics::OptionItem { selected, .. } => {
+                pairs.push(("selected".to_owned(), Value::Bool(*selected)));
+            }
+            crate::dmi::observe::DMIBasics::Select { current, options } => {
+                pairs.push(("current".to_owned(), Value::String(current.clone())));
+                pairs.push((
+                    "options".to_owned(),
+                    Value::Array(options.iter().cloned().map(Value::String).collect()),
+                ));
+            }
+            crate::dmi::observe::DMIBasics::Slider { value, minimum, maximum, .. } => {
+                pairs.push(("value".to_owned(), Value::from(*value)));
+                pairs.push(("minimum".to_owned(), Value::from(*minimum)));
+                pairs.push(("maximum".to_owned(), Value::from(*maximum)));
+            }
+            _ => {}
+        }
     }
     if command.complexity >= DMIComplexity::Complex {
         pairs.push(("hovered".to_owned(), Value::Bool(snapshot.flags.hovered)));

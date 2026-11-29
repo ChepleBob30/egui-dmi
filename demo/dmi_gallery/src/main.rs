@@ -100,9 +100,11 @@ impl GalleryApp {
             speed_value: 1.0,
             volume_value: 60,
             interaction_log: Vec::new(),
-            probe_output: "（配置三个下拉后点击「调用」执行 call_dmi）".to_owned(),
+            probe_output: "配置三个下拉后点击「调用」执行 call_dmi".to_owned(),
             probe_interface: "greet".to_owned(),
-            probe_interface_options: ["greet", "check_widget_status"].map(str::to_owned).to_vec(),
+            probe_interface_options: ["greet", "check_widget_status", "change_widget_status"]
+                .map(str::to_owned)
+                .to_vec(),
             probe_request_type: "OBSERVATION".to_owned(),
             probe_request_type_options: ["OBSERVATION", "ACCESS", "STATE"]
                 .map(str::to_owned)
@@ -208,7 +210,11 @@ impl GalleryApp {
             .dmi_name("section_choices_label")
             .show(ui);
         DMILabel::caption(
-            "编号对照：theme_selector 开启子项编号（展开后出现 父号.n）；operation_mode 整组统一父号，无子项。",
+            "编号对照：theme_selector 的子项首帧即登记（未展开时标记为不可见）；operation_mode 整组统一父号，无子项。",
+        )
+        .show(ui);
+        DMILabel::caption(
+            "单选组 quality_radio：父编号聚合整组状态；State 给父编号发 current 参数即可切换整组选中项。",
         )
         .show(ui);
         DMILabel::caption(
@@ -286,7 +292,7 @@ impl GalleryApp {
             }
         });
         DMILabel::caption(
-            "多层编号示范：展开\"预设\"后，组登记为 父号.n，组内选项登记为 父号.n.m（三层号）。",
+            "多层编号示范：\"预设\"的组登记为 父号.n，组内选项登记为 父号.n.m，未展开也完整登记。",
         )
         .show(ui);
     }
@@ -329,7 +335,7 @@ impl GalleryApp {
             .dmi_name("section_probe_label")
             .show(ui);
         DMILabel::caption(
-            "check_widget_status 按注册名动态定位「save_button」的编号；greet 使用系统 0 号。",
+            "check_widget_status 按注册名定位「save_button」；change_widget_status 定位「notify_checkbox」并自动附带 checked=true 参数；greet 使用系统 0 号。",
         )
         .show(ui);
         ui.horizontal(|ui| {
@@ -366,20 +372,32 @@ impl GalleryApp {
             // Run button assembles the command and records the response.
             let run_update = DMIButton::primary("调用").dmi_name("dmi_probe_run").show(ui);
             if run_update.clicked {
-                // 目标编号：greet 用 0 号；状态检查按名称在注册表实时反查。
-                // greet targets system zero; status check resolves by name.
-                let target_id = if self.probe_interface == "greet" {
-                    "0".to_owned()
-                } else {
-                    egui_dmi::ui::list_id()
-                        .iter()
-                        .find(|record| record.name == "save_button")
-                        .map(|record| record.id.to_string())
-                        .unwrap_or_else(|| "0".to_owned())
+                // 目标编号按名称实时查找；状态修改附带一个演示参数。
+                // Targets resolve by name; the state call carries one demo argument.
+                let (target_id, extra) = match self.probe_interface.as_str() {
+                    "change_widget_status" => (
+                        egui_dmi::ui::id::id_by_name("notify_checkbox")
+                            .map(|found| found.to_string())
+                            .unwrap_or_else(|| "0".to_owned()),
+                        ",\"checked\":true".to_owned(),
+                    ),
+                    "greet" => ("0".to_owned(), String::new()),
+                    _ => (
+                        egui_dmi::ui::list_id()
+                            .iter()
+                            .find(|record| record.name == "save_button")
+                            .map(|record| record.id.to_string())
+                            .unwrap_or_else(|| "0".to_owned()),
+                        String::new(),
+                    ),
                 };
                 let command = format!(
-                    "{{\"request_type\":\"{}\",\"interface\":\"{}\",\"target_id\":{},\"complexity\":\"{}\"}}",
-                    self.probe_request_type, self.probe_interface, target_id, self.probe_complexity
+                    "{{\"request_type\":\"{}\",\"interface\":\"{}\",\"target_id\":{},\"complexity\":\"{}\"{}}}",
+                    self.probe_request_type,
+                    self.probe_interface,
+                    target_id,
+                    self.probe_complexity,
+                    extra
                 );
                 self.probe_output = egui_dmi::dmi::call_dmi(&command);
                 self.push_log(format!("[{}] 调用完成", run_update.id));
@@ -452,7 +470,7 @@ impl GalleryApp {
                 .max_height(140.0)
                 .show(ui, |ui| {
                     if self.interaction_log.is_empty() {
-                        DMILabel::mono("（暂无交互，操作左侧组件后这里会追加编号记录）").show(ui);
+                        DMILabel::mono("暂无交互，操作左侧组件后这里会追加编号记录").show(ui);
                     }
                     for line in self.interaction_log.iter() {
                         DMILabel::mono(line).show(ui);

@@ -137,11 +137,11 @@ fn function_not_found(target: DMIId, complexity: DMIComplexity) -> String {
     )
 }
 
-/// 操作过程失败的应答文案（描述中带具体编号）。 / MANIPULATION_FAILED response text.
-fn manipulation_failed(target: DMIId, complexity: DMIComplexity) -> String {
+/// 操作过程失败的应答文案（描述中带具体编号）。 / ACTION_FAILED response text.
+fn action_failed(target: DMIId, complexity: DMIComplexity) -> String {
     fail_response_dynamic(
         format!("Failed to manipulate {} widget.", target),
-        "MANIPULATION_FAILED",
+        "ACTION_FAILED",
         "Try again later and check whether 'target id' is filled in accurately.".to_owned(),
         complexity,
     )
@@ -174,7 +174,7 @@ fn validate(command: &DMICommand) -> Option<String> {
     if let Some(target) = records.iter().find(|record| record.id == command.target_id)
         && entry_to_action(target.function[0].1[0]).is_none()
     {
-        return Some(manipulation_failed(target.id, command.complexity));
+        return Some(action_failed(target.id, command.complexity));
     }
     None
 }
@@ -209,10 +209,11 @@ pub fn start_access(command: &DMICommand, reply: Option<Sender<String>>) -> Opti
     None
 }
 
-/// 节点本帧是否可用：有 egui 身份定位且有状态记录。
-/// True when the node has a fresh location and observation.
+/// 节点本帧是否可用：有定位记录，且状态显示为可见（预登记的隐藏子项不算在场）。
+/// True when located and reported visible; eager hidden snapshots do not count.
 fn node_present(target: DMIId) -> bool {
-    id::locate(target).is_some() && observe::snapshot_of(target).is_some()
+    id::locate(target).is_some()
+        && observe::snapshot_of(target).is_some_and(|snapshot| snapshot.visible)
 }
 
 /// 解析揭示某子节点应在父组件上执行的动作。
@@ -239,7 +240,7 @@ fn reveal_action(
     entry_list
         .first()
         .and_then(|entry| entry_to_action(*entry))
-        .ok_or_else(|| manipulation_failed(child, complexity))
+        .ok_or_else(|| action_failed(child, complexity))
 }
 
 /// 每帧绘制结束时推进全部会话。
@@ -315,7 +316,7 @@ fn advance_one(session: &mut AccessSession) -> StepOutcome {
             // Registration guarantees a non-empty map; take the first entry.
             let (_, entries) = &target_record.function[0];
             let Some(action) = entries.first().and_then(|entry| entry_to_action(*entry)) else {
-                return StepOutcome::Finish(manipulation_failed(target, complexity));
+                return StepOutcome::Finish(action_failed(target, complexity));
             };
             session.touched = true;
             final_step = true;
@@ -327,14 +328,14 @@ fn advance_one(session: &mut AccessSession) -> StepOutcome {
     let Some(egui_id) = id::locate(actor_id) else {
         session.retry_frames += 1;
         if session.retry_frames > ACCESS_RETRY_BUDGET {
-            return StepOutcome::Finish(manipulation_failed(session.path[0], complexity));
+            return StepOutcome::Finish(action_failed(session.path[0], complexity));
         }
         return StepOutcome::Continue;
     };
     if observe::snapshot_of(actor_id).is_none() {
         session.retry_frames += 1;
         if session.retry_frames > ACCESS_RETRY_BUDGET {
-            return StepOutcome::Finish(manipulation_failed(actor_id, complexity));
+            return StepOutcome::Finish(action_failed(actor_id, complexity));
         }
         return StepOutcome::Continue;
     }
@@ -383,6 +384,9 @@ mod tests {
     /// Full session: opens the select, picks the second option, answers.
     #[test]
     fn access_session_reveals_and_picks_option() {
+        let _guard = crate::dmi::session_test_lock()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         use crate::dmi::call;
         let ctx = Context::default();
         crate::ui::design::DesignLanguages::install(&ctx);
@@ -446,6 +450,7 @@ mod tests {
             interface: "check_widget_status".to_owned(),
             target_id: DMIId::new(424_242),
             complexity: DMIComplexity::Standard,
+            arguments: serde_json::Map::new(),
         };
         let error = start_access(&command, None).expect("不存在的根编号应报错");
         assert!(error.contains("TARGET_ID_INVALID"), "{error}");
@@ -469,8 +474,9 @@ mod tests {
             interface: "check_widget_status".to_owned(),
             target_id: unsupported,
             complexity: DMIComplexity::Standard,
+            arguments: serde_json::Map::new(),
         };
         let error = start_access(&command, None).expect("不支持的触及方式应报错");
-        assert!(error.contains("MANIPULATION_FAILED"), "{error}");
+        assert!(error.contains("ACTION_FAILED"), "{error}");
     }
 }

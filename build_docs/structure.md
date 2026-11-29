@@ -32,11 +32,16 @@ egui-dmi/
 │   │                              #   组件通过 dmi_name 方法声明注册名称，未声明名称的组件不注册；
 │   │                              #   show() 结束时把组件当前状态写入 dmi/observe.rs 的记录表；
 │   │                              #   show() 中消费虚拟动作，虚拟点击与真实点击同等生效；
+│   │                              #   show() 中消费 State 请求：校验后写绑定或覆盖表，
+│   │                              #   clicked/changed 参数按一次性触发处理；
 │   │                              #   DMIUpdate 是纯数据返回值 {id, clicked, changed}，
 │   │                              #     egui 的 Response 不会传出 show()；
 │   │                              #   DMIButton 自行绘制，支持主要、次要、危险、文字四种样式；
 │   │                              #   DMISelect 支持选项独立编号与分组下拉（三层编号）；
+│   │                              #     子项与组头在每帧绘制开始时登记，未绘制项的状态记录
+│   │                              #     标记为不可见，收起状态下也能查询与修改；
 │   │                              #   DMIRadio 支持编入单选组（统一父编号加小数子编号）；
+│   │                              #     父编号聚合整组状态，接受 current 参数切换整组选中项；
 │   │                              #   DMILabel、DMITextInput、DMICheckbox、DMISlider。
 │   ├── dmi.rs                     # DMI 层的总入口：声明各子模块，并对外导出公共接口。
 │   └── dmi/
@@ -55,6 +60,12 @@ egui-dmi/
 │       ├── access.rs              # Access 跨帧会话：虚拟动作队列（post_action/take_actions）
 │       │                          #   与会话推进（start_access/step_sessions），按上级功能名与
 │       │                          #   功能映射逐层模拟操作，触及目标后返回状态应答。
+│       ├── state.rs               # State 请求处理：等待表、参数校验（名称、档位、类型）、
+│       │                          #   写入分派（绑定变量、覆盖表、一次性触发）与超时；
+│       │                          #   对应错误 ARGUMENT_NOT_FOUND、ARGUMENT_INVALID、STATE_DENIED。
+│       ├── widgets.rs             # 组件状态覆盖表：DMI 写入的上报参数（widget_text、selected、
+│       │                          #   enabled、hovered、pressed、focused、rect、visible），
+│       │                          #   组件绘制与状态记录都采用覆盖后的值。
 │       └── observe.rs             # 组件状态记录表：组件每帧绘制时把类型专属信息、
 │                                  #   交互状态、位置矩形和可见性写入此表；
 │                                  #   读取类接口 check_widget_status 从这里取数据；
@@ -67,6 +78,7 @@ egui-dmi/
 │                                  #   交互日志；深色与浅色外观切换；DMI 调用测试台
 │                                  #   （三个下拉框选择接口、请求类型、详细等级，
 │                                  #     一个按钮执行调用并显示返回内容）；
+│                                  #   编号对照说明覆盖子项提前登记、不可见标记与整组切换；
 │                                  #   启动并接入运行时控制台（spawn 与每帧结束时 pump）。
 ├── docs/
 │   ├── design-system.md           # 设计参数与组件外观规范的说明文档。
@@ -82,9 +94,18 @@ egui-dmi/
 
 ## 变更记录说明
 
+- 2026-11-29：修复下拉层级编号的三个问题（日志显示父编号、收起时子项不在清单、
+  收起时 State 超时）：子项与组头改为每帧预先登记，未绘制项写入不可见状态记录；
+  点选选项后 `DMIUpdate.id` 返回该选项的子编号；单选组父编号新增聚合状态记录并
+  支持 `current` 参数切换整组选中项；分组下拉的组头同样获得状态记录。
 - 2026-11-29：登记要求收紧为"名称与功能映射双必填"：`valid_function` 拒绝空映射，
   七种组件的功能映射改由实现代码常量随登记提供；
   删除 Access 校验与推进中针对空功能映射的冗余检查分支。
+- 2026-11-29：State 接口实现完成。新增 `src/dmi/state.rs` 与 `src/dmi/widgets.rs`；
+  `DMICommand` 增加 `arguments` 字段；七种组件在 `show()` 中消费修改请求；
+  错误码 `MANIPULATION_FAILED` 改名 `ACTION_FAILED`、`ACCESS_REQUIRES_RUNTIME`
+  改名 `RUNTIME_CHANNEL_REQUIRED`，新增 `ARGUMENT_NOT_FOUND`、`ARGUMENT_INVALID`、
+  `STATE_DENIED`；demo 调用测试台接入 `change_widget_status`。
 - 2026-11-29：Access 接口实现完成。新增 `src/dmi/access.rs` 虚拟动作队列与跨帧会话；
   七种组件在 `show()` 中消费虚拟动作；下拉弹出层通过公开的
   `Popup::toggle_id`/`close_all` 控制，保持使用 egui 的 `ComboBox`；

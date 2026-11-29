@@ -75,6 +75,7 @@ impl DMIConsole {
         // 会话推进不受空队列影响：命令执行后仍需逐帧处理跨帧会话。
         // Sessions advance every frame, even when no new command arrived.
         access::step_sessions(ui.ctx());
+        crate::dmi::state::step_sessions();
     }
 }
 

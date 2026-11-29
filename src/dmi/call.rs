@@ -3,6 +3,7 @@
 
 use crate::dmi::access;
 use crate::dmi::interface;
+use crate::dmi::state;
 use crate::ui::id::DMIId;
 use serde_json::{Map, Value};
 use std::sync::mpsc::Sender;
@@ -61,8 +62,8 @@ impl DMIComplexity {
     }
 }
 
-/// 一条已解析的 DMI 调用命令（信封四字段）。
-/// A parsed command envelope carrying the four agreed fields.
+/// 一条解析完成的调用命令：四个信封字段加上任意数量的附加参数。
+/// A parsed command: the four envelope fields plus any extra arguments.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DMICommand {
     /// 请求类型。 / Request kind.
@@ -73,6 +74,9 @@ pub struct DMICommand {
     pub target_id: DMIId,
     /// 返回内容的详细等级。 / Requested detail tier.
     pub complexity: DMIComplexity,
+    /// 信封字段以外的全部键值对，由各接口自行解释；重名时信封字段优先。
+    /// Every non-envelope field; envelope keys win on name collision.
+    pub arguments: serde_json::Map<String, serde_json::Value>,
 }
 
 // ============================================================================
@@ -133,12 +137,12 @@ pub const TARGET_ID_MISMATCH: DMIFailure = DMIFailure {
     reason: "Target id not accepted.",
     suggestion: "System interfaces take target id 0.",
 };
-/// ACCESS 需要跨帧执行，只能通过运行时控制台通道使用。
+/// 需要跨帧完成的请求类型只能通过运行时控制台通道使用。
 /// ACCESS spans frames, so it only runs through the runtime console.
-pub const ACCESS_REQUIRES_RUNTIME: DMIFailure = DMIFailure {
-    code: "ACCESS_REQUIRES_RUNTIME",
-    reason: "Access requires the runtime console channel.",
-    suggestion: "Send ACCESS commands through the runtime console.",
+pub const RUNTIME_CHANNEL_REQUIRED: DMIFailure = DMIFailure {
+    code: "RUNTIME_CHANNEL_REQUIRED",
+    reason: "This request type requires the runtime console channel.",
+    suggestion: "Send this command through the runtime console.",
 };
 
 // ============================================================================
@@ -196,11 +200,22 @@ fn parse_command(raw: &str) -> Result<DMICommand, DMIFailure> {
     let Some(complexity) = DMIComplexity::parse(complexity_text) else {
         return Err(COMPLEXITY_INVALID);
     };
+    let arguments: serde_json::Map<String, serde_json::Value> = fields
+        .iter()
+        .filter(|(key, _)| {
+            !matches!(
+                key.as_str(),
+                "request_type" | "interface" | "target_id" | "complexity"
+            )
+        })
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
     Ok(DMICommand {
         request_type,
         interface: interface_name.to_owned(),
         target_id,
         complexity,
+        arguments,
     })
 }
 
@@ -281,9 +296,18 @@ fn respond(parsed: &DMICommand) -> String {
             if parsed.request_type == DMIRequestType::Access {
                 // 同步入口无法跨帧推进会话，明确拒绝。
                 // The synchronous entry cannot span frames, so refuse.
-                fail_response(&ACCESS_REQUIRES_RUNTIME, parsed.complexity)
+                fail_response(&RUNTIME_CHANNEL_REQUIRED, parsed.complexity)
             } else {
                 interface::check_widget_status(parsed)
+            }
+        }
+        "change_widget_status" => {
+            // STATE 需要组件在绘制时消费请求，同步入口无法等待。
+            // STATE waits for the widget to consume; sync entry cannot wait.
+            if parsed.request_type == DMIRequestType::State {
+                fail_response(&RUNTIME_CHANNEL_REQUIRED, parsed.complexity)
+            } else {
+                fail_response(&REQUEST_TYPE_UNSUPPORTED, parsed.complexity)
             }
         }
         _ => fail_response(&INTERFACE_NOT_FOUND, parsed.complexity),
@@ -302,12 +326,19 @@ pub fn execute(command: &str, reply: Sender<String>) {
             return;
         }
     };
-    let wants_access =
-        parsed.interface == "check_widget_status" && parsed.request_type == DMIRequestType::Access;
-    if wants_access {
-        // 校验失败会在 start_access 内部直接送回错误应答。
-        // Validation failures are answered inside start_access.
-        access::start_access(&parsed, Some(reply));
+    let cross_frame = match parsed.interface.as_str() {
+        "check_widget_status" => parsed.request_type == DMIRequestType::Access,
+        "change_widget_status" => parsed.request_type == DMIRequestType::State,
+        _ => false,
+    };
+    if cross_frame {
+        // 两类跨帧请求各自处理，校验失败会直接送回错误应答。
+        // Both cross-frame kinds answer validation failures on the channel.
+        if parsed.request_type == DMIRequestType::Access {
+            access::start_access(&parsed, Some(reply));
+        } else {
+            state::start_state(&parsed, reply);
+        }
         return;
     }
     let _ = reply.send(respond(&parsed));
@@ -368,7 +399,7 @@ mod tests {
         let response = call_dmi(
             "{\"request_type\":\"ACCESS\",\"interface\":\"check_widget_status\",\"target_id\":0,\"complexity\":\"standard\"}",
         );
-        assert!(response.contains("ACCESS_REQUIRES_RUNTIME"), "{response}");
+        assert!(response.contains("RUNTIME_CHANNEL_REQUIRED"), "{response}");
     }
 
     /// 非法输入返回各自的错误码，解析失败统一按 standard 返回。

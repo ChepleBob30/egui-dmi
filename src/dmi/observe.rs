@@ -44,7 +44,32 @@ pub enum DMIBasics {
 }
 
 impl DMIBasics {
-    /// 主文本映射：check_widget_status 的 widget_text 字段来源。
+    /// 覆盖表写入主文本：滑块改标签，其余改文本；下拉不适用时保持不变。
+    /// Applies an override text; slider uses its label, select unchanged.
+    pub fn set_text(&mut self, text: String) {
+        match self {
+            Self::Button { text: slot }
+            | Self::Label { text: slot, .. }
+            | Self::TextInput { text: slot, .. }
+            | Self::Checkbox { text: slot, .. }
+            | Self::Radio { text: slot, .. }
+            | Self::OptionItem { text: slot, .. } => *slot = text,
+            Self::Slider { label, .. } => *label = Some(text),
+            Self::Select { .. } => {}
+        }
+    }
+
+    /// 覆盖表写入选中状态：单选框、组成员与下拉选项适用。
+    /// Applies an override selection for radio-like and option widgets.
+    pub fn set_selected(&mut self, selected: bool) {
+        match self {
+            Self::Radio { selected: slot, .. }
+            | Self::OptionItem { selected: slot, .. } => *slot = selected,
+            _ => {}
+        }
+    }
+
+    /// 提取组件的主文本，作为 widget_text 字段的来源。
     /// Primary text mapping feeding the widget_text response field.
     pub fn widget_text(&self) -> String {
         match self {

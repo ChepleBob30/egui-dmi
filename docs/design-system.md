@@ -125,13 +125,23 @@ complex 再追加 `suggestion`（修改建议）。
 
 - `greet`：自检问候接口，只支持 OBSERVATION，`target_id` 固定为 0。
   simple 返回欢迎语；standard 追加项目名称；complex 再追加依赖库及其版本。
-- `check_widget_status`：读取指定编号组件的当前状态，只支持 OBSERVATION。
+- `check_widget_status`：读取指定编号组件的当前状态，支持 OBSERVATION
+  与 ACCESS 两种请求类型（ACCESS 会先沿功能链模拟操作触及目标，再返回同样的内容）。
   simple 返回 `widget_name`、`widget_type`、`widget_text`；
-  standard 追加 `enabled` 与 `widget_function`；
+  standard 追加 `enabled`、`widget_function`，并按组件类型追加状态字段
+  （复选框的 `checked`、单选类的 `selected`、下拉的 `current` 与 `options`、
+  滑块的 `value`、`minimum`、`maximum`）；
   complex 再追加五个交互状态字段（`hovered`、`clicked`、`pressed`、
   `focused`、`changed`）以及 `rect`（位置与大小）和 `visible`（是否可见）。
   这些数据来自组件每帧写入 `src/dmi/observe.rs` 的状态记录。
-  demo 画廊的"DMI 调用测试台"分区用三个下拉框加一个调用按钮演示了该入口。
+- `change_widget_status`：修改指定编号组件的状态，只支持 STATE。
+  在命令中附加想修改的参数即可，参数名与本节 `check_widget_status` 的输出字段同名；
+  每个参数有自己的最低详细等级（例如 `checked` 要求 standard 及以上，
+  `clicked` 触发只允许 complex），等级不足返回 `STATE_DENIED`；
+  有绑定变量的参数直接写入调用方的数据，其余参数写入 `src/dmi/widgets.rs`
+  的状态覆盖表，覆盖值同时影响绘制与上报；
+  `clicked`、`changed` 为一次性触发，等价于完成一次对应的交互动作。
+  demo 画廊的"DMI 调用测试台"分区用三个下拉框加一个调用按钮演示了这些入口。
 
 运行时调用：程序在终端里启动后，`DMIConsole::spawn` 启动的独立线程会逐行读取
 终端输入的标准输入（标准输入是程序默认的输入通道，在终端里就是键盘输入），

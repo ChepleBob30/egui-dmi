@@ -170,3 +170,35 @@ Access接口与Observation功能上相似，但功能实现的路径不太一样
 { "result": "FAILED", "reason": "Function not found.", "error_code": "FUNCTION_NOT_FOUND", "suggestion": "Rewrite the function of widget {id}." }
 ```
 在无法正常操作界面和找不到触及方法时，该接口也会报错。调用接口时，DMI会根据每个组件留下的功能列表和触及方式进行逐个操作，直至触及目标组件。
+
+### 3.3 State接口实现
+
+State接口用于在不进行模拟操作的情况下修改组件状态。它的调用只需在原有基础上添加你想修改的参数即可。
+
+这里以`change_widget_status`为例：
+```json
+{ "request_type": "STATE", "interface": "change_widget_status", "target_id": 1, "complexity": "simple" }
+
+{ "result": "OK" }
+{ "result": "FAILED" }
+
+{ "request_type": "STATE", "interface": "change_widget_status", "target_id": 1, "complexity": "standard" }
+
+{ "result": "OK" }
+{ "result": "FAILED", "reason": "Argument {arg} not found in widget {id}.", "error_code": "ARGUMENT_NOT_FOUND" }
+{ "result": "FAILED", "reason": "Argument {arg} invalid.", "error_code": "ARGUMENT_INVALID" }
+
+{ "request_type": "STATE", "interface": "change_widget_status", "target_id": 1, "complexity": "complex" }
+
+{ "result": "OK" }
+{ "result": "FAILED", "reason": "Argument {arg} not found in widget {id}.", "error_code": "ARGUMENT_NOT_FOUND", "suggestion": "Remove this argument and try again." }
+{ "result": "FAILED", "reason": "Argument {arg} invalid.", "error_code": "ARGUMENT_INVALID", "suggestion": "Check whether this argument matches the widget argument type." }
+```
+由于不涉及界面操作，所以修改组件这个行为本身不会出问题，但如果调用时添加了不存在的参数，或是参数值与组件中这个参数的类型不匹配，就会导致修改失败。
+
+State可以修改的参数与Access/Observation接口能看到的参数相同。为防止错误修改一些复杂的参数，修改参数有`complexity`限制：
+```json
+{ "request_type": "STATE", "interface": "change_widget_status", "target_id": 1, "complexity": "simple", "enabled": false }
+
+{ "result": "FAILED", "reason": "Argument {arg} cannot be modified at this complexity.", "error_code": "STATE_DENIED", "suggestion": "Remove this argument or increase the  complexity level." }
+```

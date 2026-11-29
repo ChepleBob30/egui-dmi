@@ -27,9 +27,12 @@
 | `REQUEST_TYPE_UNSUPPORTED` | "Interface mode unsupported."（该接口不支持这种请求类型） | "Call greet with request_type OBSERVATION."（用 OBSERVATION 类型调用 greet；对其他接口，把建议里的接口名替换成实际调用的名称） | 接口本身存在，但它不支持请求所用的类型。目前 `greet` 和 `check_widget_status` 都只支持 OBSERVATION，对它们发送 ACCESS 或 STATE 会触发本错误。 |
 | `TARGET_ID_MISMATCH` | "Target id not accepted."（该接口不接受这个目标编号） | "System interfaces take target id 0."（系统级接口要使用 0 号） | `greet` 是系统级接口，只接受 `target_id` 为 0；传入其他编号会触发本错误。 |
 | `CONSOLE_TIMEOUT` | "Console timeout."（控制台等待超时） | "Check that the app calls DMIConsole::pump each frame."（检查应用是否在每帧绘制结束时调用 DMIConsole::pump） | 仅出现在运行时控制台通道：命令已经进入待处理队列，但界面在 10 秒内没有执行 `pump` 处理它，控制台线程等待结果超时。硬编码调用不会产生本错误。 |
-| `ACCESS_REQUIRES_RUNTIME` | "Access requires the runtime console channel."（ACCESS 请求需要运行时控制台通道） | "Send ACCESS commands through the runtime console."（请通过运行时控制台发送 ACCESS 命令） | ACCESS 类型的请求需要跨越多帧才能完成，而同步的 `call_dmi` 函数只能当帧返回。通过 `call_dmi` 发送 ACCESS 命令时返回本错误；运行时控制台通道不受此限制。 |
+| `RUNTIME_CHANNEL_REQUIRED` | "This request type requires the runtime console channel."（该请求类型需要运行时控制台通道） | "Send this command through the runtime console."（请通过运行时控制台发送这条命令） | ACCESS 与 STATE 类型的请求需要跨越多帧才能完成，而同步的 `call_dmi` 函数只能当帧返回。通过 `call_dmi` 发送这两类命令时返回本错误；运行时控制台通道不受此限制。 |
 | `FUNCTION_NOT_FOUND` | "Function not found."（找不到功能） | "Rewrite the function of widget {id}."（建议中会带上具体编号，提示为该组件重新登记功能） | ACCESS 会话解析功能链失败：路径中某个子条目登记的上级功能名，在上级组件的功能映射里不存在。功能映射本身不会为空——登记时名称与功能映射同为必填项，缺失的登记在源头就被拒绝。 |
-| `MANIPULATION_FAILED` | "Failed to manipulate {id} widget."（描述中带上具体编号，表示操作过程失败） | "Try again later and check whether 'target id' is filled in accurately."（稍后重试，并核对 target id 是否填写准确） | ACCESS 会话在操作过程中失败：需要操作的组件在重试预算（60 帧）内始终没有出现，或者功能里登记的触及方式是本阶段不支持的拖拽、按键。 |
+| `ACTION_FAILED` | "Failed to manipulate {id} widget."（描述中带上具体编号，表示操作过程失败） | "Try again later and check whether 'target id' is filled in accurately."（稍后重试，并核对 target id 是否填写准确） | ACCESS 会话在操作过程中失败：需要操作的组件在重试次数上限（60 帧）内始终没有出现，或者功能里登记的触及方式是本阶段不支持的拖拽、按键。STATE 请求在等待表里超过同样的帧数上限、始终没有组件来消费时，也返回本错误。 |
+| `ARGUMENT_NOT_FOUND` | "Argument {arg} not found in widget {id}."（描述中带上具体参数名和编号） | "Remove this argument and try again."（删去这个参数后重试） | STATE 命令携带了不在该组件可修改参数表里的参数，包括写在 `DMIRecord` 里的 `widget_name`、`target_id`、`parent`、`widget_function`，以及类型不适用的状态参数（例如给按钮传 `checked`）。 |
+| `ARGUMENT_INVALID` | "Argument {arg} invalid."（描述中带上具体参数名） | "Check whether this argument matches the widget argument type."（检查该参数是否与组件的参数类型相匹配） | STATE 命令的参数值类型与要求不符（例如 `checked` 传了字符串），或者取值不在允许范围内（例如 `current` 没有对上任何一个选项的显示文字）。 |
+| `STATE_DENIED` | "Argument {arg} cannot be modified at this complexity."（描述中带上具体参数名） | "Remove this argument or increase the complexity level."（删去这个参数，或提高详细等级） | STATE 命令的 `complexity` 低于该参数要求的最低档位，例如用 simple 等级去修改 `checked`（它要求 standard 及以上）。本错误在 simple 等级的应答里同样只体现为 `{"result":"FAILED"}`，与分层裁剪规则一致。 |
 
 ## 补充说明
 

@@ -368,6 +368,12 @@ pub fn allocate_child(
     })
 }
 
+/// 按名称查询已登记的编号，供组件在绘制开始时定位自己的编号。
+/// Looks up a registered id by name for widgets at frame start.
+pub fn id_by_name(name: &str) -> Option<DMIId> {
+    with_registry(|registry| registry.reused.get(name).copied())
+}
+
 /// 按编号查询组件名称。 / Queries the component name by DMI id.
 pub fn name_of(dmi_id: DMIId) -> Option<String> {
     with_registry(|registry| {
