@@ -23,7 +23,7 @@
 │   ├── motion.rs
 │   ├── accessibility.rs
 │   └── ...
-├── src/ui/components/
+├── src/ui/widgets/
 │   ├── button.rs
 │   └── ...
 └── docs/design-system.md

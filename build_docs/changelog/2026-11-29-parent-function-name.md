@@ -18,7 +18,7 @@
   - `Display` 输出中上级功能名按字符串显示，例如
     `(1.1, "select", (1, "expand"), "theme_selector_浅色", [("pick", [LeftClick])])`。
 - `src/ui.rs`：`UIEntry` 枚举移除 `Direct` 变体，其余变体不变。
-- `src/ui/components.rs`：三处子项登记改传上级功能名字符串——
+- `src/ui/widgets.rs`：三处子项登记改传上级功能名字符串——
   下拉选项与分组组头传 `"expand"`，单选组成员传 `"select"`；
   相应测试断言同步。
 

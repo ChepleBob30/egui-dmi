@@ -130,7 +130,7 @@ pub fn allocate_child(
   parent 元组化只影响记录存储与 Display，不影响身份判定；
 - `name_of/locate/registry_revision/list_id` 签名不变。
 
-## 4. 组件侧 dmi_entry（ui/components.rs）
+## 4. 组件侧 dmi_entry（ui/widgets.rs）
 
 七个组件统一新增构建方法与字段：
 
@@ -149,7 +149,7 @@ pub fn dmi_entry(
 
 ```rust
 // 每个组件 show() 尾部的登记分支（以按钮为例）。
-// The registration gate shared by all components (button shown).
+// The registration gate shared by all widgets (button shown).
 let dmi_id = match &self.dmi_name {
     Some(given) if !self.function.is_empty() => {
         let declared: Vec<(&str, &[UIEntry])> = self.function.iter()
@@ -194,7 +194,7 @@ DMI 对文本框的写入通道留给 STATE 接口的值设置语义，触及列
 | --- | --- |
 | `src/ui.rs` | UIEntry 枚举定义 + 再导出（DMIRecord 消费方经 ui::id 路径） |
 | `src/ui/id.rs` | DMIRecord 字段变更（parent 元组 + function 映射）；allocate/allocate_child 签名扩展与校验内核；Display；既有测试断言适配 |
-| `src/ui/components.rs` | 七组件 `dmi_entry(功能名, 列表)` 构建方法与 function 字段；双参数登记门（缺一返回 SYSTEM 不注册）；select/radio-group 子项由实现代码显式传 touch 与 function；测试适配 |
+| `src/ui/widgets.rs` | 七组件 `dmi_entry(功能名, 列表)` 构建方法与 function 字段；双参数登记门（缺一返回 SYSTEM 不注册）；select/radio-group 子项由实现代码显式传 touch 与 function；测试适配 |
 | `demo/dmi_gallery` | 全部交互组件补 `dmi_entry` 显式声明（当前 demo 组件均已有 dmi_name，缺一侧即被新规则拒绝）；注册表行文本随 Display 自动变化，缓存机制不动 |
 | `src/dmi/*` | 无接口变化；`greet` 等系统接口与本裁决无关（0 号不注册） |
 | `docs/id-system.md`、`docs/design-system.md` | 契约表、Display 形态、参考声明表与双参数强制规范同步 |

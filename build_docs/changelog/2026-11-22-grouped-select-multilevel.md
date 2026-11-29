@@ -5,7 +5,7 @@
 
 ## 改动
 
-- `src/ui/components.rs`：
+- `src/ui/widgets.rs`：
   - `DMISelect` 新增 `groups: &'a [(&'a str, &'a [Value])]` 字段与
     `grouped(label, current, groups)` 构造器（扁平 `new()` 行为不变）；
   - 弹出层渲染分两路：扁平逐项可选；分组模式组头为不可选弱色标签、组内逐项可选；

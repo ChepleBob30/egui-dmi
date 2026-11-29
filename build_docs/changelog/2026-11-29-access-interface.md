@@ -25,7 +25,7 @@
   OBSERVATION 与 ACCESS 共用，保证两种类型输出逐字段一致。
 - `src/dmi/observe.rs`：`DMIFlags::with_actions` 把虚拟动作合并进状态记录，
   虚拟点击与真实点击同等生效。
-- `src/ui/components.rs`：
+- `src/ui/widgets.rs`：
   - 七种组件在 `show()` 中消费发给自己的虚拟动作：按钮与单选框并入 clicked，
     复选框执行翻转，输入框与滑块请求焦点，下拉按钮切换弹出层、选项完成点选；
   - `register()` 增加功能映射参数；下拉父号声明 `expand`、单选组父号声明 `select`，

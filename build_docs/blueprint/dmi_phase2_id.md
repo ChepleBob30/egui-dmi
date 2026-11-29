@@ -68,7 +68,7 @@ impl From<u32> for DMIId;
 ```
 
 破坏性变更说明：字段 `minor` 删除，改用 `depth`/`level(0)`；
-调用点仅 `components.rs` 测试两处（`record.id.minor == 0` → `is_root()`，
+调用点仅 `widgets.rs` 测试两处（`record.id.minor == 0` → `is_root()`，
 `minors` 收集 → `level(0)`）与本文 §5 测试改写，库内其余逻辑不直接触碰 minor 字段。
 
 ### 2.3 发号机制（注册表侧）
@@ -102,7 +102,7 @@ impl From<u32> for DMIId;
 | 位置 | 改动 |
 | --- | --- |
 | `ui/id.rs` | DMIId 表示与 2.2 方法；`allocate_child` 的 Option 分支；测试改写（§5） |
-| `ui/components.rs` | 仅测试两处 minor 判定的替代；组件逻辑零改动（allocate/allocate_child 签名不变） |
+| `ui/widgets.rs` | 仅测试两处 minor 判定的替代；组件逻辑零改动（allocate/allocate_child 签名不变） |
 | `docs/id-system.md` | §2.1 DMIId 契约表、§3.3 子号描述、§6 实例追加三层示例 |
 | `build_docs/blueprint/dmi_phase2.md` | §2.1 target_id 解析补"多级用字符串"一条 |
 | changelog/structure | 常规两件套 |

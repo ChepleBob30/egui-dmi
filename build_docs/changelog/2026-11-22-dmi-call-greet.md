@@ -16,7 +16,7 @@
 - `Cargo.toml`：新增 `serde_json = { version = "1", features = ["preserve_order"] }`
   （应答键序稳定，result 恒首位）。
 - `src/lib.rs`：挂载 `pub mod dmi;`。
-- `src/ui/components.rs`（蓝图 §4 DMIUpdate 纯数据化）：
+- `src/ui/widgets.rs`（蓝图 §4 DMIUpdate 纯数据化）：
   - `DMIUpdate` 改为 `{ id, clicked, changed }` 三公有字段，`Copy + PartialEq`，
     `response` 字段与 `clicked()/changed()` 方法删除——Response 不再越过 show() 出口；
   - 构造器：`new(id, clicked, changed)` 公开、`from_parts(id, &Response)` 私有

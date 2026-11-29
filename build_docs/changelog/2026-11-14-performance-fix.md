@@ -16,7 +16,7 @@ demo 交互时严重卡顿；改变组件状态瞬间短暂卡死；随操作次
 
 ## 修复
 
-- `src/ui/components.rs`：`DMILabel` 无显式 `dmi_name` 时**不登记**（返回 id=SYSTEM），
+- `src/ui/widgets.rs`：`DMILabel` 无显式 `dmi_name` 时**不登记**（返回 id=SYSTEM），
   反馈环从源头切断；有命名仍可登记。
 - `src/ui/id.rs`：
   - 复用键改为枚举：显式名称 ⇒ **只按名称**（布局漂移不重号）；匿名 ⇒ 按 egui id；

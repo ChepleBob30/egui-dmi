@@ -110,7 +110,7 @@ pub fn step_sessions(ctx: &egui::Context);
 60 帧上限远小于控制台的 10 秒等待；界面停帧不重绘时会话无法推进，
 由控制台超时兜底，两个机制不冲突。
 
-## 4. 组件配合点（`src/ui/components.rs`）
+## 4. 组件配合点（`src/ui/widgets.rs`）
 
 每个组件在 `show()` 的交互判定处合并虚拟动作，与真人操作走同一条状态变化路径：
 

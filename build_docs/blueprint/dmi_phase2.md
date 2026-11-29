@@ -139,7 +139,7 @@ pub fn greet(command: &DMICommand) -> String
 "取不到值"类分支（如 PROJECT_NAME_NOT_FOUND）在编译期常量实现下不可达，
 错误码语义保留给后续真实接口，不为其编写死代码。
 
-## 4. DMIUpdate 纯数据化重构（components.rs，替换 Response）
+## 4. DMIUpdate 纯数据化重构（widgets.rs，替换 Response）
 
 ### 4.1 新契约
 
@@ -181,11 +181,11 @@ impl DMIUpdate {
 
 ### 4.3 迁移清单
 
-- `components.rs`：DMIUpdate 结构体与构造器；七个 show() 尾部改为
+- `widgets.rs`：DMIUpdate 结构体与构造器；七个 show() 尾部改为
   `DMIUpdate::new(...)` / `from_parts(...)`；
 - `demo/dmi_gallery/src/main.rs`：`update.clicked()` → `update.clicked`，
   `update.changed()` → `update.changed`（约 12 处）；
-- `components.rs` 内测试、`docs/design-system.md`、`docs/id-system.md` §4 同步措辞。
+- `widgets.rs` 内测试、`docs/design-system.md`、`docs/id-system.md` §4 同步措辞。
 
 ## 5. demo 扩展（决定6：画廊新增 DMI 自检分区）
 

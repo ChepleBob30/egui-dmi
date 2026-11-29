@@ -1,9 +1,9 @@
 //! 界面层总入口：导出设计参数、组件与编号注册表。
-//! UI module root: exports design language, components and the id registry.
+//! UI module root: exports design language, widgets and the id registry.
 
-pub mod components;
 pub mod design;
 pub mod id;
+pub mod widgets;
 
 /// 组件的触及方式，登记时随功能名一起声明。
 /// Widget touch entry: declared per capability at registration, driven by Access.
@@ -27,9 +27,9 @@ pub enum UIEntry {
     PressKey(egui::Key),
 }
 
-pub use components::{
-    DMICheckbox, DMIButton, DMIButtonKind, DMILabel, DMIRadio, DMISelect, DMISlider,
-    DMITextInput, DMIUpdate,
-};
 pub use design::DesignLanguages;
 pub use id::{DMIId, DMIRecord, DMIWidgetKind, list_id};
+pub use widgets::{
+    DMIButton, DMIButtonKind, DMICheckbox, DMILabel, DMIRadio, DMISelect, DMISlider, DMITextInput,
+    DMIUpdate,
+};

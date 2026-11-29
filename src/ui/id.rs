@@ -221,12 +221,12 @@ impl Default for DMIRegistry {
     }
 }
 
-/// 严格校验功能映射：空映射放行（组件登记路径）；非空时每项名非空、
-/// 列表非空、不含 Direct、功能名不重复。
-/// Empty maps pass; non-empty maps are validated item by item, strictly.
+/// 严格校验功能映射：不能为空；每项功能名非空、触及列表非空、功能名不重复。
+/// Strict validation: the map must not be empty, and every capability entry
+/// must have a name and at least one touch method, without duplicate names.
 fn valid_function(function: &[(&str, &[UIEntry])]) -> bool {
     if function.is_empty() {
-        return true;
+        return false;
     }
     let mut seen = std::collections::HashSet::new();
     function.iter().all(|(name, entries)| {
@@ -340,8 +340,8 @@ fn with_registry<R>(action: impl FnOnce(&mut DMIRegistry) -> R) -> R {
     action(&mut guard)
 }
 
-/// 登记根组件：名称必填；功能映射可空，非空时逐项严格校验。
-/// Registers a root widget; name required, function map validated if given.
+/// 登记根组件：名称与功能映射缺一即拒绝（返回 SYSTEM，不写入条目）。
+/// Registers a root widget; missing name or function map is refused outright.
 pub fn allocate(
     egui_id: Id,
     kind: DMIWidgetKind,
@@ -583,16 +583,16 @@ mod tests {
             .is_system()
         );
         assert_eq!(rejected_count(), before, "被拒绝的登记不得写入条目");
-        // 空功能映射是组件登记的合法形态：有名即注册。
-        // An empty function map is the normal component registration form.
+        // 空功能映射同样被拒绝：登记要求名称与功能映射同时提供。
+        // An empty function map is refused too: both name and map required.
         let bare = allocate(
-            Id::NULL.with("rej_bare_ok"),
+            Id::NULL.with("rej_empty_map"),
             DMIWidgetKind::Button,
-            "case_rej_bare_ok",
+            "case_rej_empty_map",
             &[],
         );
-        assert!(!bare.is_system(), "空映射应正常注册");
-        assert_eq!(rejected_count(), before + 1, "空映射注册恰好新增一条");
+        assert!(bare.is_system(), "空功能映射的登记应被拒绝");
+        assert_eq!(rejected_count(), before, "空映射拒绝不得写入条目");
     }
 
     /// 写入的功能映射与声明逐项相等，显示格式包含功能表。

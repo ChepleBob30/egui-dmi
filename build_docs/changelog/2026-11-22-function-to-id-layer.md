@@ -1,11 +1,11 @@
 # 2026-11-22 回调：function 字段收敛到 id 存储机制，组件层不再持有
 
-- 依据：用户指令"回调 components.rs 改动，所有 DMI 组件中均不要添加 function 字段，
+- 依据：用户指令"回调 widgets.rs 改动，所有 DMI 组件中均不要添加 function 字段，
   只在 id 存储机制中保留"。
 
 ## 改动
 
-- `src/ui/components.rs`：
+- `src/ui/widgets.rs`：
   - 删除七组件的 `function` 字段、`dmi_entry()` 构建方法与实现侧功能常量
     （PICK_FUNCTION / RADIO_*_FUNCTION）；
   - `register()` 登记门收敛为名称单参数：无名返回 `SYSTEM`，有名即注册

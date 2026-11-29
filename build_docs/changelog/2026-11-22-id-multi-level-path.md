@@ -13,7 +13,7 @@
   - `allocate_child` 深度守卫：第 5 层请求 debug `debug_assert` 提示、
     release 返回 `SYSTEM` 哨兵且不入表；`minor_counters` 以任意 `DMIId` 为键，
     孙层发号天然成立，`ReuseKey`/快照/版本/定位全部签名不变。
-- `src/ui/components.rs`：组测试 4 处 `minor` 判定迁移到 `is_root()/level(0)`；组件逻辑零改动。
+- `src/ui/widgets.rs`：组测试 4 处 `minor` 判定迁移到 `is_root()/level(0)`；组件逻辑零改动。
 - `docs/id-system.md`：§2.1 契约表、§3.3 深度守卫、§6 三层预留说明、§7 深度上限边界行。
 - `build_docs/blueprint/dmi_phase2.md`：target_id 形态约定联动
   （数字仅一级小数，`1.25` 即单级 25；两级以上用点分字符串；测试项同步）。

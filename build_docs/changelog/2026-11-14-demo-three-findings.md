@@ -12,7 +12,7 @@
 
 ## 改动
 
-- `src/ui/components.rs`：
+- `src/ui/widgets.rs`：
   - `DMIRadio` 新增 `group` 字段与 `.group(name)` 构建方法：组名首现经 `allocate`
     发统一整数父号；每个 radio 以 `"{组名}_{选项文本}"`（`sanitize_name` 清洗）经
     `allocate_child` 领取 父号.序号 子号；`DMIUpdate.id` 返回子号；

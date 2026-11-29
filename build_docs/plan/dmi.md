@@ -27,7 +27,7 @@ DMI采用JSON格式进行调用，一个示例如下。
 
 ### 1.2 组件ID
 
-在本项目中，程序启动时保存一个列表`id`，所有egui组件调用都要经过重新处理的`components`。每当调用组件，系统在`id`中扩展一个新元素，示例如下：
+在本项目中，程序启动时保存一个列表`id`，所有egui组件调用都要经过重新处理的`widgets`。每当调用组件，系统在`id`中扩展一个新元素，示例如下：
 
 ```rust
 (1, "button", (0, UIEntry::Direct), "text_color_plate", ("open_plate", [UIEntry::LeftClick]))

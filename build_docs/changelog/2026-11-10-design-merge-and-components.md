@@ -16,7 +16,7 @@
   保留链路 install→apply→build_visuals→build_widgets→state_visuals 与 from_ui/dark/light/for_theme。
 - `DesignLanguages::apply` 不再写文本样式/动画时长；`install` 不再装载字体。
 
-## 2. 七个基础组件构建方法（`src/ui/components.rs`，单文件）
+## 2. 七个基础组件构建方法（`src/ui/widgets.rs`，单文件）
 
 | 组件 | 构建方法 | 说明 |
 | --- | --- | --- |
@@ -29,14 +29,14 @@
 | `DMISelect` | `new(label, &mut Value, &[Value])` + `enabled` | ComboBox 委托，泛型约束 PartialEq+Clone+Display，选中写回。 |
 | `DMISlider` | `new(&mut Value, range)` + `label/tooltip` | Slider 委托，泛型 Numeric。 |
 
-- `src/ui.rs`：挂载 `pub mod components;` 并再导出全部组件类型。
+- `src/ui.rs`：挂载 `pub mod widgets;` 并再导出全部组件类型。
 
 ## 3. 验证
 
 - `cargo check` / `cargo clippy`：零警告。
 - `cargo test`：2 项通过 ——
   `design::install_writes_both_themes`（两主题底色/强调色/间距一致）、
-  `components::button_update_defaults_idle`（按钮渲染与 DMIUpdate 空闲态为 false）。
+  `widgets::button_update_defaults_idle`（按钮渲染与 DMIUpdate 空闲态为 false）。
 
 ## 4. 回退余地
 

@@ -1,7 +1,7 @@
 # 组件编号分配系统说明
 
 本文对应的实现文件：`src/ui/id.rs`（注册表核心）、
-`src/ui/components.rs`（组件的登记过程）、`demo/dmi_gallery/src/main.rs`（使用示范）。
+`src/ui/widgets.rs`（组件的登记过程）、`demo/dmi_gallery/src/main.rs`（使用示范）。
 设计依据：`build_docs/plan/dmi.md` 第 1.2 节。
 
 ---
@@ -113,7 +113,7 @@ DMIRegistry
 登记过程（`DMIRegistry::allocate`，公开入口 `allocate()`）依次做四步：
 
 ```text
-1. 严格校验：名称不能为空；功能映射可以为空，不为空时每一项的功能名不能为空、
+1. 严格校验：名称不能为空；功能映射不能为空；每一项的功能名不能为空、
    触及方式列表不能为空、同一组件内功能名不能重复。
    任何一项不满足，直接返回 SYSTEM 占位值，什么都不写入。
 2. 按名称查复用表。查到：只更新定位表，返回已有编号，
@@ -187,13 +187,16 @@ records.push(record);  revision += 1;  snapshot = Arc::new(records.clone());
   这样"库里命中复用就不动列表"加上"界面版本不变就不重绘"，
   两层规则一起把每帧开销压到几次加锁和哈希查找。
 
-## 4. 组件的登记过程（`src/ui/components.rs`）
+## 4. 组件的登记过程（`src/ui/widgets.rs`）
 
 - **`.dmi_name(text)`**：七种组件统一的名称声明方法。
   名称是复用判断的唯一依据，必须交给使用组件的人控制；
-- **`register()` 登记函数（私有）**：`show()` 结束时统一走这里。
-  声明过名称就调用 `allocate()` 登记；没声明名称就返回 `DMIId::SYSTEM`，
-  组件照常显示但不进注册表。每个组件的出口只有一行调用；
+- **`register()` 登记函数（私有）**：`show()` 尾部统一走这里，
+  传入名称与该组件类型的功能映射常量（按钮 `press`、标签 `hover`、
+  输入框与滑块 `focus`、复选框 `toggle`、单选框 `select`、下拉 `expand`）。
+  名称与功能映射缺一即返回 `DMIId::SYSTEM`，组件照常显示但不进注册表；
+  使用方想为某个命名组件定制功能映射时，可在首帧前用相同名称调用
+  `id::allocate()` 预登记，按首声明优先生效；
 - **`DMIUpdate.id` 就是登记结果**：调用方用 `id.is_system()`
   即可判断自己忘了声明名称；
 - **`DMISelect::individual_ids()` + `sanitize_name()`**：开启后，
@@ -279,6 +282,6 @@ records.push(record);  revision += 1;  snapshot = Arc::new(records.clone());
 - `child_ids_follow_parent`：对应 3.3 的子编号复用与追加结构；
 - `revision_tracks_growth`：对应 3.4 的"版本与增长锁在一起"；
 - `strict_rejection_matrix`：对应 3.2 与 3.3 的全部拒绝路径（空名称、空功能列表内容、重复功能名、空上级功能名、父编号不存在）；
-- `frames_do_not_grow_registry`（在 `components.rs`）：针对当年的自我膨胀问题做回归：
+- `frames_do_not_grow_registry`（在 `widgets.rs`）：针对当年的自我膨胀问题做回归：
   连续 300 帧混合绘制命名控件与匿名标签，验证列表只增长命名控件那几条；
 - `test_mutex`：多个测试共用同一份全局表时，让涉及数量断言的测试排队执行，互不干扰。

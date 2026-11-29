@@ -1,20 +1,20 @@
 //! DMI 组件：对 egui 基础控件的声明式封装，统一颜色与圆角风格。
-//! DMI components: declarative wrappers over egui base widgets.
+//! DMI widgets: declarative wrappers over egui base widgets.
 
 use crate::dmi::access;
 use crate::dmi::observe::{self, DMIBasics, DMIFlags, DMIWidgetSnapshot};
 use crate::ui::UIEntry;
 use crate::ui::design::DesignLanguages;
 use crate::ui::id::{self, DMIId, DMIWidgetKind};
+use egui::emath::Numeric;
 use egui::{
     Color32, ComboBox, Id, IdSalt, Margin, RadioButton, Response, RichText, Sense, Stroke,
-    StrokeKind, TextEdit, TextWrapMode, TextStyle, Ui, WidgetText,
+    StrokeKind, TextEdit, TextStyle, TextWrapMode, Ui, WidgetText,
 };
-use egui::emath::Numeric;
 use std::ops::RangeInclusive;
 
-/// 未声明名称的组件不登记；功能映射随登记写入注册表。
-/// Unnamed widgets stay unregistered; the function map is stored on register.
+/// 登记要求名称与功能映射同时提供，缺一即不登记（返回 SYSTEM）。
+/// Registration needs both a name and a non-empty function map, or is refused.
 fn register(
     egui_id: Id,
     kind: DMIWidgetKind,
@@ -42,6 +42,24 @@ const RADIO_MEMBER_FUNCTION: [(&str, &[UIEntry]); 1] = [("select", &[UIEntry::Le
 /// 分组组头由实现代码声明的功能：仅有悬停反馈。
 /// Group header capability declared by the implementation.
 const GROUP_HEADER_FUNCTION: [(&str, &[UIEntry]); 1] = [("hover", &[UIEntry::Hover])];
+/// 按钮由实现代码声明的功能：按下按钮。
+/// Button capability declared by the implementation.
+const BUTTON_FUNCTION: [(&str, &[UIEntry]); 1] = [("press", &[UIEntry::LeftClick])];
+/// 标签由实现代码声明的功能：悬停反馈。
+/// Label capability declared by the implementation.
+const LABEL_FUNCTION: [(&str, &[UIEntry]); 1] = [("hover", &[UIEntry::Hover])];
+/// 输入框由实现代码声明的功能：点击获得焦点。
+/// Text field capability declared by the implementation.
+const TEXT_INPUT_FUNCTION: [(&str, &[UIEntry]); 1] = [("focus", &[UIEntry::LeftClick])];
+/// 复选框由实现代码声明的功能：切换勾选。
+/// Checkbox capability declared by the implementation.
+const CHECKBOX_FUNCTION: [(&str, &[UIEntry]); 1] = [("toggle", &[UIEntry::LeftClick])];
+/// 独立单选框由实现代码声明的功能：选中该项。
+/// Standalone radio capability declared by the implementation.
+const RADIO_FUNCTION: [(&str, &[UIEntry]); 1] = [("select", &[UIEntry::LeftClick])];
+/// 滑块由实现代码声明的功能：点击获得焦点。
+/// Slider capability declared by the implementation.
+const SLIDER_FUNCTION: [(&str, &[UIEntry]); 1] = [("focus", &[UIEntry::LeftClick])];
 
 // ============================================================================
 // 统一返回载体 DMI update
@@ -67,13 +85,21 @@ pub struct DMIUpdate {
 impl DMIUpdate {
     /// 用编号和两个布尔值构造返回值。 / Build from id and the two state flags.
     pub fn new(id: DMIId, clicked: bool, changed: bool) -> Self {
-        Self { id, clicked, changed }
+        Self {
+            id,
+            clicked,
+            changed,
+        }
     }
 
     /// 从交互结果中提取两个布尔值，只在 show() 内部使用。
     /// Extracts flags from a response; internal to show(), never leaks out.
     fn from_parts(id: DMIId, response: &Response) -> Self {
-        Self { id, clicked: response.clicked(), changed: response.changed() }
+        Self {
+            id,
+            clicked: response.clicked(),
+            changed: response.changed(),
+        }
     }
 }
 
@@ -114,22 +140,37 @@ pub struct DMIButton<'a> {
 impl<'a> DMIButton<'a> {
     /// 构建普通按钮。 / Build a secondary button.
     pub fn new(text: &'a str) -> Self {
-        Self { text, kind: DMIButtonKind::Secondary, enabled: true, tooltip: None, dmi_name: None }
+        Self {
+            text,
+            kind: DMIButtonKind::Secondary,
+            enabled: true,
+            tooltip: None,
+            dmi_name: None,
+        }
     }
 
     /// 构建主要操作按钮。 / Build a primary action button.
     pub fn primary(text: &'a str) -> Self {
-        Self { kind: DMIButtonKind::Primary, ..Self::new(text) }
+        Self {
+            kind: DMIButtonKind::Primary,
+            ..Self::new(text)
+        }
     }
 
     /// 构建危险操作按钮（删除等）。 / Build a destructive button (remove etc.).
     pub fn destructive(text: &'a str) -> Self {
-        Self { kind: DMIButtonKind::Destructive, ..Self::new(text) }
+        Self {
+            kind: DMIButtonKind::Destructive,
+            ..Self::new(text)
+        }
     }
 
     /// 构建无边框文本按钮。 / Build a frameless text button.
     pub fn text(text: &'a str) -> Self {
-        Self { kind: DMIButtonKind::Text, ..Self::new(text) }
+        Self {
+            kind: DMIButtonKind::Text,
+            ..Self::new(text)
+        }
     }
 
     /// 设置是否可交互。 / Set interactivity.
@@ -165,15 +206,22 @@ impl<'a> DMIButton<'a> {
         // 以按钮文本样式测量文字，加上内边距得到目标尺寸。
         // Measure with button text style, add padding for desired size.
         let label = WidgetText::from(RichText::new(self.text).color(colors.text_primary));
-        let galley =
-            label.into_galley(ui, Some(TextWrapMode::Extend), f32::INFINITY, TextStyle::Button);
+        let galley = label.into_galley(
+            ui,
+            Some(TextWrapMode::Extend),
+            f32::INFINITY,
+            TextStyle::Button,
+        );
         let mut size = galley.size() + ui.spacing().button_padding * 2.0;
         size.y = size.y.max(tokens.spacing.control_height);
         // 禁用时只保留悬停感应，不再响应点击。
         // When disabled keep hover sense only, drop clicks.
         let (rect, response) = ui.allocate_at_least(size, Sense::hover());
-        let response =
-            if self.enabled { ui.interact(rect, response.id, Sense::click()) } else { response };
+        let response = if self.enabled {
+            ui.interact(rect, response.id, Sense::click())
+        } else {
+            response
+        };
         let actions = access::take_actions(response.id);
         let hovered = response.hovered() || access::hovered_by_actions(&actions);
         // 状态优先级：禁用 > 按下 > 悬停 > 常态。
@@ -193,13 +241,22 @@ impl<'a> DMIButton<'a> {
             let stroke = if self.kind == DMIButtonKind::Secondary {
                 Stroke::new(
                     1.0,
-                    if self.enabled { colors.separator } else { colors.disabled_of(colors.separator) },
+                    if self.enabled {
+                        colors.separator
+                    } else {
+                        colors.disabled_of(colors.separator)
+                    },
                 )
             } else {
                 Stroke::NONE
             };
-            ui.painter()
-                .rect(rect, tokens.spacing.corner(tokens.spacing.radius_sm), fill, stroke, StrokeKind::Inside);
+            ui.painter().rect(
+                rect,
+                tokens.spacing.corner(tokens.spacing.radius_sm),
+                fill,
+                stroke,
+                StrokeKind::Inside,
+            );
         }
         // 文字居中绘制。 / Paint the label centered.
         let text_pos = rect.center() - galley.size() * 0.5;
@@ -210,11 +267,18 @@ impl<'a> DMIButton<'a> {
             Some(hover_text) => response.on_hover_text(hover_text.clone()),
             None => response,
         };
-        let dmi_id = register(response.id, DMIWidgetKind::Button, &self.dmi_name, &[]);
+        let dmi_id = register(
+            response.id,
+            DMIWidgetKind::Button,
+            &self.dmi_name,
+            &BUTTON_FUNCTION,
+        );
         observe::observe(
             dmi_id,
             DMIWidgetSnapshot {
-                basics: DMIBasics::Button { text: self.text.to_owned() },
+                basics: DMIBasics::Button {
+                    text: self.text.to_owned(),
+                },
                 flags: DMIFlags::from_response(&response, self.enabled).with_actions(&actions),
                 rect: observe::response_rect(&response),
                 visible: response.visible(),
@@ -249,22 +313,38 @@ pub struct DMILabel<'a> {
 impl<'a> DMILabel<'a> {
     /// 构建正文标签。 / Build a body label.
     pub fn body(text: &'a str) -> Self {
-        Self { text, caption: false, style: TextStyle::Body, tooltip: None, dmi_name: None }
+        Self {
+            text,
+            caption: false,
+            style: TextStyle::Body,
+            tooltip: None,
+            dmi_name: None,
+        }
     }
 
     /// 构建标题标签。 / Build a heading label.
     pub fn heading(text: &'a str) -> Self {
-        Self { style: TextStyle::Heading, ..Self::body(text) }
+        Self {
+            style: TextStyle::Heading,
+            ..Self::body(text)
+        }
     }
 
     /// 构建次要说明标签。 / Build a secondary caption label.
     pub fn caption(text: &'a str) -> Self {
-        Self { caption: true, style: TextStyle::Small, ..Self::body(text) }
+        Self {
+            caption: true,
+            style: TextStyle::Small,
+            ..Self::body(text)
+        }
     }
 
     /// 构建等宽标签（代码/数据）。 / Build a monospace label (code/data).
     pub fn mono(text: &'a str) -> Self {
-        Self { style: TextStyle::Monospace, ..Self::body(text) }
+        Self {
+            style: TextStyle::Monospace,
+            ..Self::body(text)
+        }
     }
 
     /// 设置悬停提示。 / Set hover tooltip text.
@@ -283,7 +363,11 @@ impl<'a> DMILabel<'a> {
     /// Renders label: size via egui text styles, color via palette.
     pub fn show(self, ui: &mut Ui) -> DMIUpdate {
         let colors = DesignLanguages::from_ui(ui).colors;
-        let color = if self.caption { colors.text_secondary } else { colors.text_primary };
+        let color = if self.caption {
+            colors.text_secondary
+        } else {
+            colors.text_primary
+        };
         let rich = match self.style {
             TextStyle::Heading => RichText::new(self.text).heading(),
             TextStyle::Small => RichText::new(self.text).small(),
@@ -299,19 +383,24 @@ impl<'a> DMILabel<'a> {
         // 匿名标签不登记：显示文本频繁变动，登记会反哺编号表自我增长。
         // Unnamed labels skip registration to stop registry self-amplification.
         let actions = access::take_actions(response.id);
-        let dmi_id = register(response.id, DMIWidgetKind::Label, &self.dmi_name, &[]);
+        let dmi_id = register(
+            response.id,
+            DMIWidgetKind::Label,
+            &self.dmi_name,
+            &LABEL_FUNCTION,
+        );
         observe::observe(
             dmi_id,
             DMIWidgetSnapshot {
                 basics: DMIBasics::Label {
-                text: self.text.to_owned(),
-                tier: match self.style {
-                    TextStyle::Heading => "heading",
-                    TextStyle::Small => "caption",
-                    TextStyle::Monospace => "mono",
-                    _ => "body",
+                    text: self.text.to_owned(),
+                    tier: match self.style {
+                        TextStyle::Heading => "heading",
+                        TextStyle::Small => "caption",
+                        TextStyle::Monospace => "mono",
+                        _ => "body",
+                    },
                 },
-            },
                 flags: DMIFlags::from_response(&response, true).with_actions(&actions),
                 rect: observe::response_rect(&response),
                 visible: response.visible(),
@@ -344,7 +433,13 @@ pub struct DMITextInput<'a> {
 impl<'a> DMITextInput<'a> {
     /// 构建输入框并绑定文本。 / Build a field bound to the text.
     pub fn new(buffer: &'a mut String) -> Self {
-        Self { buffer, placeholder: String::new(), password: false, enabled: true, dmi_name: None }
+        Self {
+            buffer,
+            placeholder: String::new(),
+            password: false,
+            enabled: true,
+            dmi_name: None,
+        }
     }
 
     /// 设置占位提示文本。 / Set the placeholder text.
@@ -396,15 +491,20 @@ impl<'a> DMITextInput<'a> {
         if access::clicked_by_actions(&actions) || access::focus_by_actions(&actions) {
             response.request_focus();
         }
-        let dmi_id = register(response.id, DMIWidgetKind::TextInput, &self.dmi_name, &[]);
+        let dmi_id = register(
+            response.id,
+            DMIWidgetKind::TextInput,
+            &self.dmi_name,
+            &TEXT_INPUT_FUNCTION,
+        );
         observe::observe(
             dmi_id,
             DMIWidgetSnapshot {
                 basics: DMIBasics::TextInput {
-                text: self.buffer.clone(),
-                placeholder: self.placeholder.clone(),
-                password: self.password,
-            },
+                    text: self.buffer.clone(),
+                    placeholder: self.placeholder.clone(),
+                    password: self.password,
+                },
                 flags: DMIFlags::from_response(&response, self.enabled).with_actions(&actions),
                 rect: observe::response_rect(&response),
                 visible: response.visible(),
@@ -437,7 +537,13 @@ pub struct DMICheckbox<'a> {
 impl<'a> DMICheckbox<'a> {
     /// 构建复选框并绑定布尔值。 / Build a checkbox bound to the bool.
     pub fn new(checked: &'a mut bool, text: &'a str) -> Self {
-        Self { checked, text, enabled: true, tooltip: None, dmi_name: None }
+        Self {
+            checked,
+            text,
+            enabled: true,
+            tooltip: None,
+            dmi_name: None,
+        }
     }
 
     /// 设置是否可交互。 / Set interactivity.
@@ -472,14 +578,19 @@ impl<'a> DMICheckbox<'a> {
         if virtual_flip {
             *self.checked = !*self.checked;
         }
-        let dmi_id = register(response.id, DMIWidgetKind::Checkbox, &self.dmi_name, &[]);
+        let dmi_id = register(
+            response.id,
+            DMIWidgetKind::Checkbox,
+            &self.dmi_name,
+            &CHECKBOX_FUNCTION,
+        );
         observe::observe(
             dmi_id,
             DMIWidgetSnapshot {
                 basics: DMIBasics::Checkbox {
-                text: self.text.to_owned(),
-                checked: *self.checked,
-            },
+                    text: self.text.to_owned(),
+                    checked: *self.checked,
+                },
                 flags: DMIFlags::from_response(&response, self.enabled).with_actions(&actions),
                 rect: observe::response_rect(&response),
                 visible: response.visible(),
@@ -515,7 +626,13 @@ pub struct DMIRadio<'a> {
 impl<'a> DMIRadio<'a> {
     /// 构建单选框。 / Build a radio button.
     pub fn new(selected: bool, text: &'a str) -> Self {
-        Self { selected, text, enabled: true, dmi_name: None, group: None }
+        Self {
+            selected,
+            text,
+            enabled: true,
+            dmi_name: None,
+            group: None,
+        }
     }
 
     /// 设置是否可交互。 / Set interactivity.
@@ -550,8 +667,12 @@ impl<'a> DMIRadio<'a> {
         // takes a dotted child id named "<group>_<option>".
         let dmi_id = match &self.group {
             Some(group_name) => {
-                let parent_id =
-                    id::allocate(response.id, DMIWidgetKind::Radio, group_name, &RADIO_GROUP_FUNCTION);
+                let parent_id = id::allocate(
+                    response.id,
+                    DMIWidgetKind::Radio,
+                    group_name,
+                    &RADIO_GROUP_FUNCTION,
+                );
                 let child_name = format!("{group_name}_{}", sanitize_name(self.text));
                 id::allocate_child(
                     response.id,
@@ -562,7 +683,12 @@ impl<'a> DMIRadio<'a> {
                     &RADIO_MEMBER_FUNCTION,
                 )
             }
-            None => register(response.id, DMIWidgetKind::Radio, &self.dmi_name, &[]),
+            None => register(
+                response.id,
+                DMIWidgetKind::Radio,
+                &self.dmi_name,
+                &RADIO_FUNCTION,
+            ),
         };
         observe::observe(
             dmi_id,
@@ -635,7 +761,11 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
         current: &'a mut Value,
         groups: &'a [(&'a str, &'a [Value])],
     ) -> Self {
-        Self { options: &[], groups, ..Self::new(label, current, &[]) }
+        Self {
+            options: &[],
+            groups,
+            ..Self::new(label, current, &[])
+        }
     }
 
     /// 设置是否可交互。 / Set interactivity.
@@ -684,7 +814,12 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                         let real_click = option_response.clicked();
                         let option_clicked =
                             real_click || access::clicked_by_actions(&option_actions);
-                        drawn_options.push((None, option.to_string(), option_selected, option_response));
+                        drawn_options.push((
+                            None,
+                            option.to_string(),
+                            option_selected,
+                            option_response,
+                        ));
                         if option_clicked {
                             picked = Some(option.clone());
                             if !real_click {
@@ -693,8 +828,7 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                         }
                     }
                 } else {
-                    for (group_index, (group_name, group_options)) in
-                        self.groups.iter().enumerate()
+                    for (group_index, (group_name, group_options)) in self.groups.iter().enumerate()
                     {
                         let header = ui.add(
                             egui::Label::new(RichText::new(*group_name).weak().small())
@@ -741,7 +875,12 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
             egui::Popup::close_all(ui.ctx());
         }
         let clicked = inner.response.clicked() || access::clicked_by_actions(&actions);
-        let dmi_id = register(inner.response.id, DMIWidgetKind::Select, &self.dmi_name, &SELECT_FUNCTION);
+        let dmi_id = register(
+            inner.response.id,
+            DMIWidgetKind::Select,
+            &self.dmi_name,
+            &SELECT_FUNCTION,
+        );
         // 分组模式自动启用小数编号：组领 父号.n，组内选项领 父号.n.m。
         // Grouped mode implies dotted ids: groups parent.n, options parent.n.m.
         if self.individual_ids || !self.groups.is_empty() {
@@ -796,10 +935,11 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
             dmi_id,
             DMIWidgetSnapshot {
                 basics: DMIBasics::Select {
-                current: self.current.to_string(),
-                options: self.options.iter().map(ToString::to_string).collect(),
-            },
-                flags: DMIFlags::from_response(&inner.response, self.enabled).with_actions(&actions),
+                    current: self.current.to_string(),
+                    options: self.options.iter().map(ToString::to_string).collect(),
+                },
+                flags: DMIFlags::from_response(&inner.response, self.enabled)
+                    .with_actions(&actions),
                 rect: observe::response_rect(&inner.response),
                 visible: inner.response.visible(),
             },
@@ -831,7 +971,13 @@ pub struct DMISlider<'a, Value: Numeric> {
 impl<'a, Value: Numeric> DMISlider<'a, Value> {
     /// 构建滑块并绑定数值与范围。 / Build a slider bound to value and range.
     pub fn new(value: &'a mut Value, range: impl Into<RangeInclusive<Value>>) -> Self {
-        Self { value, range: range.into(), label: None, tooltip: None, dmi_name: None }
+        Self {
+            value,
+            range: range.into(),
+            label: None,
+            tooltip: None,
+            dmi_name: None,
+        }
     }
 
     /// 设置标签文本。 / Set the label text.
@@ -870,16 +1016,21 @@ impl<'a, Value: Numeric> DMISlider<'a, Value> {
         if access::clicked_by_actions(&actions) || access::focus_by_actions(&actions) {
             response.request_focus();
         }
-        let dmi_id = register(response.id, DMIWidgetKind::Slider, &self.dmi_name, &[]);
+        let dmi_id = register(
+            response.id,
+            DMIWidgetKind::Slider,
+            &self.dmi_name,
+            &SLIDER_FUNCTION,
+        );
         observe::observe(
             dmi_id,
             DMIWidgetSnapshot {
                 basics: DMIBasics::Slider {
-                label: self.label.map(str::to_owned),
-                value: (*self.value).to_f64(),
-                minimum: range_start,
-                maximum: range_end,
-            },
+                    label: self.label.map(str::to_owned),
+                    value: (*self.value).to_f64(),
+                    minimum: range_start,
+                    maximum: range_end,
+                },
                 flags: DMIFlags::from_response(&response, true).with_actions(&actions),
                 rect: observe::response_rect(&response),
                 visible: response.visible(),
@@ -964,7 +1115,10 @@ mod tests {
             .iter()
             .filter(|record| record.name.starts_with("case_frame_"))
             .count();
-        assert_eq!(grown, 6, "300 帧只应新增本用例的 6 条命名控件（匿名标签不登记）");
+        assert_eq!(
+            grown, 6,
+            "300 帧只应新增本用例的 6 条命名控件（匿名标签不登记）"
+        );
     }
 
     /// 分组下拉收起时只登记父编号，展开后的登记由机制测试覆盖。
@@ -992,7 +1146,7 @@ mod tests {
     /// 无名称的组件不注册（id 为 SYSTEM），功能映射由 id 层承载。
     /// Unnamed widgets stay unregistered; the id layer owns function maps.
     #[test]
-    fn undeclared_component_stays_unregistered() {
+    fn undeclared_widget_stays_unregistered() {
         let mut plain_id = DMIId::SYSTEM;
         egui::__run_test_ui(|ui| {
             DesignLanguages::install(ui.ctx());
@@ -1010,7 +1164,9 @@ mod tests {
             egui::__run_test_ui(|ui| {
                 DesignLanguages::install(ui.ctx());
                 for option in ["甲", "乙", "丙"] {
-                    let _ = DMIRadio::new(false, option).group("case_group_radio").show(ui);
+                    let _ = DMIRadio::new(false, option)
+                        .group("case_group_radio")
+                        .show(ui);
                 }
             });
         }
@@ -1020,7 +1176,10 @@ mod tests {
             .filter(|record| record.name.starts_with("case_group_radio"))
             .collect();
         assert_eq!(group_records.len(), 4, "应为 1 个父号 + 3 个子号");
-        let parent = group_records.iter().find(|record| record.id.is_root()).unwrap();
+        let parent = group_records
+            .iter()
+            .find(|record| record.id.is_root())
+            .unwrap();
         assert_eq!(parent.name, "case_group_radio");
         let minors: Vec<u32> = group_records
             .iter()
@@ -1068,7 +1227,9 @@ mod tests {
         let mut interacted = false;
         egui::__run_test_ui(|ui| {
             DesignLanguages::install(ui.ctx());
-            let update = DMIButton::primary("纯数据").dmi_name("case_pure_data_button").show(ui);
+            let update = DMIButton::primary("纯数据")
+                .dmi_name("case_pure_data_button")
+                .show(ui);
             let copied = update;
             assert_eq!(update, copied);
             interacted = copied.clicked || copied.changed;

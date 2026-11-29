@@ -18,7 +18,7 @@
 | `name_of()` | 按编号查名称（下拉子项命名需要父名做前缀）。 |
 | `list_id()` | 全部条目快照（按分配顺序）。 |
 
-## 修改 `src/ui/components.rs`
+## 修改 `src/ui/widgets.rs`
 
 - `DMIUpdate` 新增 `pub id: DMIId` 字段（JSON `target_id` 来源，原 DMI 标记兑现）。
 - 七个组件全部新增 `.dmi_name("...")` 构建方法；`show()` 末尾调用 `allocate()` 登记自身。
@@ -37,7 +37,7 @@
   - `different_names_allocate_extra_id`：同 egui id 不同名称→两个编号；同名称→复用；0 号不外发；
   - `child_ids_follow_parent`：子号 1.1/1.2、parent 指向、按键复用、Display 格式；
   - `named_button_records_dmi_id`：组件 `dmi_name` 落表（id/kind/name 三对）；
-  - 原有 design/components 两项回归通过。
+  - 原有 design/widgets 两项回归通过。
 
 ## 未做（留给 1.3 及以后）
 

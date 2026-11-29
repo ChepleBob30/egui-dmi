@@ -156,8 +156,9 @@ fn validate(command: &DMICommand) -> Option<String> {
     if !root_exists {
         return Some(fail_response(&TARGET_ID_INVALID, command.complexity));
     }
-    // 已登记的链上环节：上级功能名必须能在上级功能映射里解析到。
-    // Registered chain nodes must resolve their parent function name.
+    // 功能映射非空由登记内核保证，这里只解析路径：
+    // 已登记的链上环节，上级功能名必须能在上级功能映射里解析到。
+    // Non-empty maps are guaranteed at registration; only resolve the chain.
     for index in 1..path.len() {
         let Some(child) = records.iter().find(|record| record.id == path[index]) else {
             continue;
@@ -165,21 +166,15 @@ fn validate(command: &DMICommand) -> Option<String> {
         let Some(parent) = records.iter().find(|record| record.id == path[index - 1]) else {
             continue;
         };
-        let Some((_, entries)) =
-            parent.function.iter().find(|(name, _)| *name == child.parent.1)
-        else {
+        if !parent.function.iter().any(|(name, _)| *name == child.parent.1) {
             return Some(function_not_found(child.id, command.complexity));
-        };
-        let _ = entries;
+        }
     }
-    // 目标已登记时：功能映射不能为空，首个动作必须受支持。
-    if let Some(target) = records.iter().find(|record| record.id == command.target_id) {
-        if target.function.is_empty() {
-            return Some(function_not_found(target.id, command.complexity));
-        }
-        if entry_to_action(target.function[0].1[0]).is_none() {
-            return Some(manipulation_failed(target.id, command.complexity));
-        }
+    // 目标已登记时：其首个功能的首个触及方式必须受支持。
+    if let Some(target) = records.iter().find(|record| record.id == command.target_id)
+        && entry_to_action(target.function[0].1[0]).is_none()
+    {
+        return Some(manipulation_failed(target.id, command.complexity));
     }
     None
 }
@@ -316,10 +311,10 @@ fn advance_one(session: &mut AccessSession) -> StepOutcome {
             let Some(target_record) = records.iter().find(|record| record.id == target) else {
                 return StepOutcome::Finish(function_not_found(target, complexity));
             };
-            let Some(entry_list) = target_record.function.first() else {
-                return StepOutcome::Finish(function_not_found(target, complexity));
-            };
-            let Some(action) = entry_list.1.first().and_then(|entry| entry_to_action(*entry)) else {
+            // 登记内核保证功能映射非空，直接取首个功能的首个触及方式。
+            // Registration guarantees a non-empty map; take the first entry.
+            let (_, entries) = &target_record.function[0];
+            let Some(action) = entries.first().and_then(|entry| entry_to_action(*entry)) else {
                 return StepOutcome::Finish(manipulation_failed(target, complexity));
             };
             session.touched = true;
@@ -455,20 +450,13 @@ mod tests {
         let error = start_access(&command, None).expect("不存在的根编号应报错");
         assert!(error.contains("TARGET_ID_INVALID"), "{error}");
 
-        let named = id::allocate(
+        let rejected = id::allocate(
             Id::NULL.with("acc_empty"),
             id::DMIWidgetKind::Button,
             "case_acc_empty_function",
             &[],
         );
-        let command = DMICommand {
-            request_type: DMIRequestType::Access,
-            interface: "check_widget_status".to_owned(),
-            target_id: named,
-            complexity: DMIComplexity::Standard,
-        };
-        let error = start_access(&command, None).expect("空功能表应报错");
-        assert!(error.contains("FUNCTION_NOT_FOUND"), "{error}");
+        assert!(rejected.is_system(), "空功能映射的登记应被直接拒绝");
 
         let unsupported = id::allocate(
             Id::NULL.with("acc_press"),

@@ -18,7 +18,7 @@
   - **匿名机制删除**：`ReuseKey` 枚举与自动名 `{kind}-{major}` 移除，
     `reused: HashMap<String, DMIId>` 名称唯一键；
   - 首声明优先（3B）：复用命中只刷新 `located`，不改写 function 映射。
-- `src/ui/components.rs`：
+- `src/ui/widgets.rs`：
   - 七组件新增 `function` 字段与 `dmi_entry(功能名, 触及列表)` 构建方法；
   - 私有 `register()` 登记门统一替换七处出口：`dmi_name` 与非空 `function`
     齐备才注册，缺一 `DMIUpdate.id == SYSTEM`；
