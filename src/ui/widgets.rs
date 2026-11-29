@@ -6,7 +6,6 @@ use crate::dmi::observe::{self, DMIBasics, DMIFlags, DMIWidgetSnapshot};
 use crate::dmi::state;
 use crate::dmi::widgets as state_overrides;
 use serde_json::Value;
-use crate::ui::UIEntry;
 use crate::ui::design::DesignLanguages;
 use crate::ui::id::{self, DMIId, DMIWidgetKind};
 use egui::emath::Numeric;
@@ -16,18 +15,13 @@ use egui::{
 };
 use std::ops::RangeInclusive;
 
-/// 登记要求名称与功能映射同时提供，缺一即不登记（返回 SYSTEM）。
-/// Registration needs both a name and a non-empty function map, or is refused.
-fn register(
-    egui_id: Id,
-    kind: DMIWidgetKind,
-    name: &Option<String>,
-    function: &[(&str, &[UIEntry])],
-) -> DMIId {
+/// 登记要求显式名称；没有名称的组件返回 SYSTEM，不写入条目。
+/// Registration needs an explicit name; unnamed widgets stay unregistered.
+fn register(egui_id: Id, kind: DMIWidgetKind, name: &Option<String>) -> DMIId {
     let Some(given) = name else {
         return DMIId::SYSTEM;
     };
-    id::allocate(egui_id, kind, given.as_str(), function)
+    id::allocate(egui_id, kind, given.as_str())
 }
 
 /// 取回并处理发给该编号的 State 请求。
@@ -36,11 +30,11 @@ fn register(
 /// Handles one pending state request; returns one-shot trigger flags.
 fn handle_state(
     dmi_id: DMIId,
-    specific: &[state::DMIStateArgument],
+    accepted: &[state::DMIStateArgument],
     mut pre_check: impl FnMut(&str, &Value) -> bool,
     mut bind: impl FnMut(&str, &Value),
 ) -> (bool, bool) {
-    let Some((values, reply, complexity)) = state::take_validated(dmi_id, specific) else {
+    let Some((values, reply, complexity)) = state::take_validated(dmi_id, accepted) else {
         return (false, false);
     };
     for (name, value) in &values {
@@ -49,7 +43,7 @@ fn handle_state(
             return (false, false);
         }
     }
-    let applied = state::apply_common(dmi_id, specific, &values);
+    let applied = state::apply_common(dmi_id, accepted, &values);
     for (name, value) in &applied.bindings {
         bind(name, value);
     }
@@ -87,39 +81,134 @@ fn text_effective(known_id: Option<DMIId>, declared: &str) -> String {
         .unwrap_or_else(|| declared.to_owned())
 }
 
-/// 下拉父号由实现代码声明的功能：展开弹出层。
-/// Select parent capability declared by the implementation.
-const SELECT_FUNCTION: [(&str, &[UIEntry]); 1] = [("expand", &[UIEntry::LeftClick])];
-/// 单选组父号由实现代码声明的功能：经由成员点选。
-/// Radio group parent capability declared by the implementation.
-const RADIO_GROUP_FUNCTION: [(&str, &[UIEntry]); 1] = [("select", &[UIEntry::LeftClick])];
-/// 下拉选项由实现代码声明的功能：点选该项。
-/// Select option capability declared by the implementation.
-const PICK_FUNCTION: [(&str, &[UIEntry]); 1] = [("pick", &[UIEntry::LeftClick])];
-/// 单选组成员由实现代码声明的功能：点选该成员。
-/// Radio member capability declared by the implementation.
-const RADIO_MEMBER_FUNCTION: [(&str, &[UIEntry]); 1] = [("select", &[UIEntry::LeftClick])];
-/// 分组组头由实现代码声明的功能：仅有悬停反馈。
-/// Group header capability declared by the implementation.
-const GROUP_HEADER_FUNCTION: [(&str, &[UIEntry]); 1] = [("hover", &[UIEntry::Hover])];
-/// 按钮由实现代码声明的功能：按下按钮。
-/// Button capability declared by the implementation.
-const BUTTON_FUNCTION: [(&str, &[UIEntry]); 1] = [("press", &[UIEntry::LeftClick])];
-/// 标签由实现代码声明的功能：悬停反馈。
-/// Label capability declared by the implementation.
-const LABEL_FUNCTION: [(&str, &[UIEntry]); 1] = [("hover", &[UIEntry::Hover])];
-/// 输入框由实现代码声明的功能：点击获得焦点。
-/// Text field capability declared by the implementation.
-const TEXT_INPUT_FUNCTION: [(&str, &[UIEntry]); 1] = [("focus", &[UIEntry::LeftClick])];
-/// 复选框由实现代码声明的功能：切换勾选。
-/// Checkbox capability declared by the implementation.
-const CHECKBOX_FUNCTION: [(&str, &[UIEntry]); 1] = [("toggle", &[UIEntry::LeftClick])];
-/// 独立单选框由实现代码声明的功能：选中该项。
-/// Standalone radio capability declared by the implementation.
-const RADIO_FUNCTION: [(&str, &[UIEntry]); 1] = [("select", &[UIEntry::LeftClick])];
-/// 滑块由实现代码声明的功能：点击获得焦点。
-/// Slider capability declared by the implementation.
-const SLIDER_FUNCTION: [(&str, &[UIEntry]); 1] = [("focus", &[UIEntry::LeftClick])];
+/// 按"父名称_选项文本"找到子项的已登记编号；父名称为空时返回 None。
+/// Resolves a child record id; an unnamed parent has no child ids.
+fn option_known(base_name: &str, option: &str) -> Option<DMIId> {
+    if base_name.is_empty() {
+        return None;
+    }
+    id::id_by_name(&format!("{base_name}_{}", sanitize_name(option)))
+}
+
+/// 弹出层选项行：覆盖值决定显示文本、禁用与隐藏绘制。
+/// Popup option row; overrides decide text, enablement and painting.
+fn option_row(
+    ui: &mut Ui,
+    base_name: &str,
+    option: &str,
+    is_selected: bool,
+) -> (String, Response) {
+    let known = option_known(base_name, option);
+    let shown = text_effective(known, option);
+    let row_enabled = enabled_effective(known, true);
+    let row_visible = visible_effective(known, true);
+    let response = if row_visible {
+        ui.add_enabled(
+            row_enabled,
+            egui::Button::selectable(is_selected, shown.as_str()),
+        )
+    } else {
+        ui.scope_builder(egui::UiBuilder::new().invisible(), |ui| {
+            ui.add_enabled(
+                row_enabled,
+                egui::Button::selectable(is_selected, shown.as_str()),
+            )
+        })
+        .inner
+    };
+    (shown, response)
+}
+
+/// 弹出层组头行：只有显示文本可被覆盖，其余跟随父级状态。
+/// Header row; only the display text is overridable.
+fn header_row(ui: &mut Ui, base_name: &str, group_name: &str) -> (String, Response) {
+    let shown = text_effective(option_known(base_name, group_name), group_name);
+    let response = ui.add(
+        egui::Label::new(RichText::new(shown.clone()).weak().small()).selectable(false),
+    );
+    (shown, response)
+}
+
+/// 各组件的 State 受理表：每一格写入都有真实效果，表外一律拒绝。
+/// Per-widget state tables; each entry has a real effect, others refused.
+const BUTTON_ARGS: [state::DMIStateArgument; 5] = [
+    state::TEXT_OVERRIDE_ARG,
+    state::ENABLED_ARG,
+    state::VISIBLE_ARG,
+    state::CLICKED_ARG,
+    state::FOCUSED_ARG,
+];
+const LABEL_ARGS: [state::DMIStateArgument; 3] = [
+    state::TEXT_OVERRIDE_ARG,
+    state::ENABLED_ARG,
+    state::VISIBLE_ARG,
+];
+const FIELD_ARGS: [state::DMIStateArgument; 6] = [
+    state::TEXT_BINDING_ARG,
+    state::ENABLED_ARG,
+    state::VISIBLE_ARG,
+    state::CLICKED_ARG,
+    state::FOCUSED_ARG,
+    state::CHANGED_ARG,
+];
+const CHECKBOX_ARGS: [state::DMIStateArgument; 7] = [
+    state::CHECKED_ARG,
+    state::TEXT_OVERRIDE_ARG,
+    state::ENABLED_ARG,
+    state::VISIBLE_ARG,
+    state::CLICKED_ARG,
+    state::FOCUSED_ARG,
+    state::CHANGED_ARG,
+];
+const RADIO_ARGS: [state::DMIStateArgument; 7] = [
+    state::SELECTED_ARG,
+    state::TEXT_OVERRIDE_ARG,
+    state::ENABLED_ARG,
+    state::VISIBLE_ARG,
+    state::CLICKED_ARG,
+    state::FOCUSED_ARG,
+    state::CHANGED_ARG,
+];
+/// 单选组成员：启用与可见跟随组父编号，点选与文本覆盖归自己。
+/// Members inherit enablement and visibility from the group parent.
+const RADIO_MEMBER_ARGS: [state::DMIStateArgument; 4] = [
+    state::TEXT_OVERRIDE_ARG,
+    state::CLICKED_ARG,
+    state::FOCUSED_ARG,
+    state::CHANGED_ARG,
+];
+const RADIO_GROUP_ARGS: [state::DMIStateArgument; 3] = [
+    state::CURRENT_ARG,
+    state::ENABLED_ARG,
+    state::VISIBLE_ARG,
+];
+const SELECT_ARGS: [state::DMIStateArgument; 6] = [
+    state::CURRENT_ARG,
+    state::ENABLED_ARG,
+    state::VISIBLE_ARG,
+    state::CLICKED_ARG,
+    state::FOCUSED_ARG,
+    state::CHANGED_ARG,
+];
+/// 下拉子项与孙项：接受点选触发与覆盖，不提供键盘焦点。
+/// Options take the click trigger and overrides, never keyboard focus.
+const OPTION_ARGS: [state::DMIStateArgument; 5] = [
+    state::TEXT_OVERRIDE_ARG,
+    state::ENABLED_ARG,
+    state::VISIBLE_ARG,
+    state::CLICKED_ARG,
+    state::CHANGED_ARG,
+];
+const HEADER_ARGS: [state::DMIStateArgument; 1] = [state::TEXT_OVERRIDE_ARG];
+const SLIDER_ARGS: [state::DMIStateArgument; 7] = [
+    state::VALUE_ARG,
+    state::TEXT_OVERRIDE_ARG,
+    state::ENABLED_ARG,
+    state::VISIBLE_ARG,
+    state::CLICKED_ARG,
+    state::FOCUSED_ARG,
+    state::CHANGED_ARG,
+];
 
 // ============================================================================
 // 统一返回载体 DMI update
@@ -262,7 +351,7 @@ impl<'a> DMIButton<'a> {
         if let Some(known) = known_id
             && !visible_effective(Some(known), true)
         {
-                handle_state(known, &[state::TEXT_OVERRIDE_ARG], |_, _| true, |_, _| {});
+                handle_state(known, &BUTTON_ARGS, |_, _| true, |_, _| {});
                 if let Some(mut snapshot) = observe::snapshot_of(known) {
                     snapshot.visible = false;
                     observe::observe(known, snapshot);
@@ -289,7 +378,7 @@ impl<'a> DMIButton<'a> {
             response
         };
         let actions = access::take_actions(response.id);
-        let hovered = response.hovered() || access::hovered_by_actions(&actions);
+        let hovered = response.hovered();
         // 状态优先级：禁用 > 按下 > 悬停 > 常态。
         // State priority: disabled > pressed > hover > idle.
         let fill = if !enabled {
@@ -333,14 +422,9 @@ impl<'a> DMIButton<'a> {
             Some(hover_text) => response.on_hover_text(hover_text.clone()),
             None => response,
         };
-        let dmi_id = register(
-            response.id,
-            DMIWidgetKind::Button,
-            &self.dmi_name,
-            &BUTTON_FUNCTION,
-        );
+        let dmi_id = register(response.id, DMIWidgetKind::Button, &self.dmi_name);
         let (trigger_click, trigger_changed) =
-            handle_state(dmi_id, &[state::TEXT_OVERRIDE_ARG], |_, _| true, |_, _| {});
+            handle_state(dmi_id, &BUTTON_ARGS, |_, _| true, |_, _| {});
         if focus_requested(dmi_id) {
             response.request_focus();
         }
@@ -348,9 +432,9 @@ impl<'a> DMIButton<'a> {
         let mut flags = DMIFlags::from_response(&response, enabled).with_actions(&actions);
         flags.clicked |= trigger_click;
         flags.changed |= trigger_changed;
-        let mut rect = observe::response_rect(&response);
+        let rect = observe::response_rect(&response);
         let mut visible = response.visible();
-        state_overrides::merge_into(dmi_id, &mut basics, &mut flags, &mut rect, &mut visible);
+        state_overrides::merge_into(dmi_id, &mut basics, &mut flags, &mut visible);
         observe::observe(dmi_id, DMIWidgetSnapshot { basics, flags, rect, visible });
         let clicked = response.clicked() || access::clicked_by_actions(&actions) || trigger_click;
         DMIUpdate::new(dmi_id, clicked, clicked)
@@ -433,12 +517,13 @@ impl<'a> DMILabel<'a> {
         let colors = DesignLanguages::from_ui(ui).colors;
         let known_id = self.dmi_name.as_deref().and_then(id::id_by_name);
         let text = text_effective(known_id, self.text);
+        let enabled = enabled_effective(known_id, true);
         // 可见性覆盖为 false 时跳过绘制，但仍处理请求并更新记录。
         // Hidden by override: skip drawing, still serve requests.
         if let Some(known) = known_id
             && !visible_effective(Some(known), true)
         {
-                handle_state(known, &[state::TEXT_OVERRIDE_ARG], |_, _| true, |_, _| {});
+                handle_state(known, &LABEL_ARGS, |_, _| true, |_, _| {});
                 if let Some(mut snapshot) = observe::snapshot_of(known) {
                     snapshot.visible = false;
                     observe::observe(known, snapshot);
@@ -456,26 +541,19 @@ impl<'a> DMILabel<'a> {
             TextStyle::Monospace => RichText::new(&text).monospace(),
             _ => RichText::new(&text),
         }
-        .color(color);
-        let response = ui.add(egui::Label::new(WidgetText::from(rich)));
+        // 禁用覆盖生效时整行灰显，与 egui 的禁用观感一致。
+        // Dim the whole line when the enablement override hides it.
+        .color(if enabled { color } else { colors.text_secondary });
+        let response = ui.add_enabled(enabled, egui::Label::new(WidgetText::from(rich)));
         let response = match &self.tooltip {
             Some(hover_text) => response.on_hover_text(hover_text.clone()),
             None => response,
         };
         // 匿名标签不登记：显示文本频繁变动，登记会反哺编号表自我增长。
         // Unnamed labels skip registration to stop registry self-amplification.
-        let actions = access::take_actions(response.id);
-        let dmi_id = register(
-            response.id,
-            DMIWidgetKind::Label,
-            &self.dmi_name,
-            &LABEL_FUNCTION,
-        );
-        let (trigger_click, trigger_changed) =
-            handle_state(dmi_id, &[state::TEXT_OVERRIDE_ARG], |_, _| true, |_, _| {});
-        if focus_requested(dmi_id) {
-            response.request_focus();
-        }
+        let _actions = access::take_actions(response.id);
+        let dmi_id = register(response.id, DMIWidgetKind::Label, &self.dmi_name);
+        handle_state(dmi_id, &LABEL_ARGS, |_, _| true, |_, _| {});
         let mut basics = DMIBasics::Label {
             text,
             tier: match self.style {
@@ -485,18 +563,12 @@ impl<'a> DMILabel<'a> {
                 _ => "body",
             },
         };
-        let mut flags = DMIFlags::from_response(&response, true).with_actions(&actions);
-        flags.clicked |= trigger_click;
-        flags.changed |= trigger_changed;
-        let mut rect = observe::response_rect(&response);
+        let mut flags = DMIFlags::from_response(&response, enabled);
+        let rect = observe::response_rect(&response);
         let mut visible = response.visible();
-        state_overrides::merge_into(dmi_id, &mut basics, &mut flags, &mut rect, &mut visible);
+        state_overrides::merge_into(dmi_id, &mut basics, &mut flags, &mut visible);
         observe::observe(dmi_id, DMIWidgetSnapshot { basics, flags, rect, visible });
-        DMIUpdate::new(
-            dmi_id,
-            response.clicked() || trigger_click,
-            response.changed() || trigger_changed,
-        )
+        DMIUpdate::new(dmi_id, response.clicked(), response.changed())
     }
 }
 
@@ -571,7 +643,7 @@ impl<'a> DMITextInput<'a> {
         {
                 handle_state(
                     known,
-                    &[state::TEXT_BINDING_ARG],
+                    &FIELD_ARGS,
                     |_, _| true,
                     |name, value| {
                         if name == "widget_text" {
@@ -602,18 +674,13 @@ impl<'a> DMITextInput<'a> {
             .corner_radius(tokens.spacing.corner(tokens.spacing.radius_sm));
         let response = ui.add(edit.frame(frame));
         let actions = access::take_actions(response.id);
-        if access::clicked_by_actions(&actions) || access::focus_by_actions(&actions) {
+        if access::clicked_by_actions(&actions) {
             response.request_focus();
         }
-        let dmi_id = register(
-            response.id,
-            DMIWidgetKind::TextInput,
-            &self.dmi_name,
-            &TEXT_INPUT_FUNCTION,
-        );
+        let dmi_id = register(response.id, DMIWidgetKind::TextInput, &self.dmi_name);
         let (trigger_click, trigger_changed) = handle_state(
             dmi_id,
-            &[state::TEXT_BINDING_ARG],
+            &FIELD_ARGS,
             |_, _| true,
             |name, value| {
                 if name == "widget_text" {
@@ -621,7 +688,7 @@ impl<'a> DMITextInput<'a> {
                 }
             },
         );
-        if focus_requested(dmi_id) {
+        if trigger_click || focus_requested(dmi_id) {
             response.request_focus();
         }
         let mut basics = DMIBasics::TextInput {
@@ -632,9 +699,9 @@ impl<'a> DMITextInput<'a> {
         let mut flags = DMIFlags::from_response(&response, enabled).with_actions(&actions);
         flags.clicked |= trigger_click;
         flags.changed |= trigger_changed;
-        let mut rect = observe::response_rect(&response);
+        let rect = observe::response_rect(&response);
         let mut visible = response.visible();
-        state_overrides::merge_into(dmi_id, &mut basics, &mut flags, &mut rect, &mut visible);
+        state_overrides::merge_into(dmi_id, &mut basics, &mut flags, &mut visible);
         observe::observe(dmi_id, DMIWidgetSnapshot { basics, flags, rect, visible });
         DMIUpdate::new(
             dmi_id,
@@ -706,7 +773,7 @@ impl<'a> DMICheckbox<'a> {
         {
                 handle_state(
                     known,
-                    &[state::CHECKED_ARG],
+                    &CHECKBOX_ARGS,
                     |_, _| true,
                     |name, value| {
                         if name == "checked" {
@@ -720,7 +787,10 @@ impl<'a> DMICheckbox<'a> {
                 }
                 return DMIUpdate::new(known, false, false);
         }
-        let box_widget = egui::Checkbox::new(self.checked, self.text);
+        // 标签文本与覆盖值同步绘制（与上报一致）。
+        // The drawn label matches the reported override.
+        let label = text_effective(known_id, self.text);
+        let box_widget = egui::Checkbox::new(self.checked, label.as_str());
         let response = ui.add_enabled(enabled, box_widget);
         let response = match &self.tooltip {
             Some(hover_text) => response.on_hover_text(hover_text.clone()),
@@ -731,15 +801,10 @@ impl<'a> DMICheckbox<'a> {
         if virtual_flip {
             *self.checked = !*self.checked;
         }
-        let dmi_id = register(
-            response.id,
-            DMIWidgetKind::Checkbox,
-            &self.dmi_name,
-            &CHECKBOX_FUNCTION,
-        );
+        let dmi_id = register(response.id, DMIWidgetKind::Checkbox, &self.dmi_name);
         let (trigger_click, trigger_changed) = handle_state(
             dmi_id,
-            &[state::CHECKED_ARG],
+            &CHECKBOX_ARGS,
             |_, _| true,
             |name, value| {
                 if name == "checked" {
@@ -751,15 +816,15 @@ impl<'a> DMICheckbox<'a> {
             response.request_focus();
         }
         let mut basics = DMIBasics::Checkbox {
-            text: self.text.to_owned(),
+            text: label,
             checked: *self.checked,
         };
         let mut flags = DMIFlags::from_response(&response, enabled).with_actions(&actions);
         flags.clicked |= trigger_click;
         flags.changed |= trigger_changed;
-        let mut rect = observe::response_rect(&response);
+        let rect = observe::response_rect(&response);
         let mut visible = response.visible();
-        state_overrides::merge_into(dmi_id, &mut basics, &mut flags, &mut rect, &mut visible);
+        state_overrides::merge_into(dmi_id, &mut basics, &mut flags, &mut visible);
         observe::observe(dmi_id, DMIWidgetSnapshot { basics, flags, rect, visible });
         let clicked = response.clicked() || virtual_flip || trigger_click;
         let changed = response.changed() || virtual_flip || trigger_changed;
@@ -771,27 +836,33 @@ impl<'a> DMICheckbox<'a> {
 // 单选框 Radio
 // ============================================================================
 
-/// 封装单选框：调用方依据 clicked 写回选中值。
-/// Radio wrapper: caller writes the value back on clicked.
+/// 封装单选框：独立使用，或以组绑定值编入单选组。
+/// Radio wrapper: standalone, or bound into a radio group by value.
+#[derive(Debug)]
 pub struct DMIRadio<'a> {
-    /// 当前是否选中。 / Whether this option is selected now.
+    /// 组模式绑定值；None 表示独立单选框。
+    /// Group mode binding; None means a standalone radio.
+    bound: Option<&'a mut String>,
+    /// 独立模式的调用方选中状态。
+    /// Caller-side selection for standalone radios.
     selected: bool,
-    /// 标签文本。 / Label text.
+    /// 选项文本。 / Option label.
     text: &'a str,
     /// 是否可交互。 / Whether interactive.
     enabled: bool,
-    /// DMI 注册名称（命名不同则额外分配编号）。
-    /// Explicit DMI name; a different name allocates its own id.
+    /// DMI 注册名称（独立单选框使用）。
+    /// Registry name for standalone radios.
     dmi_name: Option<String>,
-    /// 组名：同组单选框共用一个父编号，成员各自得到小数子编号。
-    /// Group name: radios share one parent id and get dotted child ids.
+    /// 组名：登记为共享父编号的名称（组模式使用）。
+    /// Group name; the shared parent record's registry name.
     group: Option<String>,
 }
 
 impl<'a> DMIRadio<'a> {
-    /// 构建单选框。 / Build a radio button.
+    /// 构建独立单选框。 / Build a standalone radio.
     pub fn new(selected: bool, text: &'a str) -> Self {
         Self {
+            bound: None,
             selected,
             text,
             enabled: true,
@@ -800,29 +871,48 @@ impl<'a> DMIRadio<'a> {
         }
     }
 
-    /// 设置是否可交互。 / Set interactivity.
+    /// 构建单选组成员：选中态即组绑定值等于本成员文本；
+    /// 同名同绑定的成员共用一个父编号，父编号可用 `current` 直写。
+    /// Build a member of a radio group bound to the shared group value;
+    /// the parent id takes `current` writes directly.
+    pub fn in_group(group: &str, bound: &'a mut String, text: &'a str) -> Self {
+        Self {
+            bound: Some(bound),
+            selected: false,
+            text,
+            enabled: true,
+            dmi_name: None,
+            group: Some(group.to_owned()),
+        }
+    }
+
+    /// 设置是否可交互（独立单选框）。 / Set interactivity (standalone).
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
         self
     }
 
-    /// 设置 DMI 注册名称。 / Set the DMI registry name.
+    /// 设置 DMI 注册名称（独立单选框）。 / Registry name (standalone).
     pub fn dmi_name(mut self, name: impl Into<String>) -> Self {
         self.dmi_name = Some(name.into());
         self
     }
 
-    /// 归入单选组：父号统一可寻址，子号形如 父号.序号（dmi.md 两种编号并存）。
-    /// Joins a radio group: one parent id plus dotted child ids.
-    pub fn group(mut self, name: impl Into<String>) -> Self {
-        self.group = Some(name.into());
-        self
-    }
-
-    /// 显示单选框；changed 的含义是"本次被点选"。
-    /// Renders radio; changed means "picked on this click".
+    /// 显示单选框；`changed` 的含义是"本次被点选"。
+    /// Renders the radio; changed means picked during this call.
     #[must_use = "交互组件结果应被检查 / inspect the interactive widget result"]
     pub fn show(self, ui: &mut Ui) -> DMIUpdate {
+        if self.bound.is_some() {
+            self.show_member(ui)
+        } else {
+            self.show_standalone(ui)
+        }
+    }
+
+    /// 独立单选框：selected 覆盖参与绘制，点选回执交给调用方。
+    /// Standalone radio: the selected override feeds drawing; the caller
+    /// flips its own state on the returned click.
+    fn show_standalone(self, ui: &mut Ui) -> DMIUpdate {
         let known_id = self.dmi_name.as_deref().and_then(id::id_by_name);
         let enabled = enabled_effective(known_id, self.enabled);
         let selected_now = state_overrides::bool_override(
@@ -835,103 +925,121 @@ impl<'a> DMIRadio<'a> {
         if let Some(known) = known_id
             && !visible_effective(Some(known), true)
         {
-                handle_state(known, &[state::SELECTED_ARG], |_, _| true, |_, _| {});
+                handle_state(known, &RADIO_ARGS, |_, _| true, |_, _| {});
                 if let Some(mut snapshot) = observe::snapshot_of(known) {
                     snapshot.visible = false;
                     observe::observe(known, snapshot);
                 }
                 return DMIUpdate::new(known, false, false);
         }
-        let radio = RadioButton::new(selected_now, self.text);
+        let label = text_effective(known_id, self.text);
+        let radio = RadioButton::new(selected_now, label.as_str());
         let response = ui.add_enabled(enabled, radio);
         let actions = access::take_actions(response.id);
         let clicked = response.clicked() || (enabled && access::clicked_by_actions(&actions));
-        // 组模式：组名第一次出现时分配父编号，成员按"组名_选项文本"得到子编号。
-        // Group mode: first sighting issues the shared parent id; this widget
-        // takes a dotted child id named "<group>_<option>".
-        let mut group_parent: Option<(DMIId, String)> = None;
-        let dmi_id = match &self.group {
-            Some(group_name) => {
-                let parent_id = id::allocate(
-                    response.id,
-                    DMIWidgetKind::Radio,
-                    group_name,
-                    &RADIO_GROUP_FUNCTION,
-                );
-                let child_name = format!("{group_name}_{}", sanitize_name(self.text));
-                let child_id = id::allocate_child(
-                    response.id,
-                    DMIWidgetKind::Radio,
-                    &child_name,
-                    parent_id,
-                    "select",
-                    &RADIO_MEMBER_FUNCTION,
-                );
-                group_parent = Some((parent_id, group_name.clone()));
-                child_id
-            }
-            None => register(
-                response.id,
-                DMIWidgetKind::Radio,
-                &self.dmi_name,
-                &RADIO_FUNCTION,
-            ),
-        };
+        let dmi_id = register(response.id, DMIWidgetKind::Radio, &self.dmi_name);
         let (trigger_click, trigger_changed) =
-            handle_state(dmi_id, &[state::SELECTED_ARG], |_, _| true, |_, _| {});
+            handle_state(dmi_id, &RADIO_ARGS, |_, _| true, |_, _| {});
         if focus_requested(dmi_id) {
             response.request_focus();
         }
-        let mut basics = if self.group.is_some() {
-            DMIBasics::OptionItem {
-                text: self.text.to_owned(),
-                selected: selected_now,
-            }
-        } else {
-            DMIBasics::Radio {
-                text: self.text.to_owned(),
-                selected: selected_now,
-            }
+        let mut basics = DMIBasics::Radio {
+            text: label,
+            selected: selected_now,
         };
         let mut flags = DMIFlags::from_response(&response, enabled).with_actions(&actions);
         flags.clicked |= trigger_click;
         flags.changed |= trigger_changed;
-        let mut rect = observe::response_rect(&response);
+        let rect = observe::response_rect(&response);
         let mut visible = response.visible();
-        state_overrides::merge_into(dmi_id, &mut basics, &mut flags, &mut rect, &mut visible);
+        state_overrides::merge_into(dmi_id, &mut basics, &mut flags, &mut visible);
         observe::observe(dmi_id, DMIWidgetSnapshot { basics, flags, rect, visible });
-        // 单选组父编号：保存整组聚合快照，`current` 可切换整组选中项。
-        // 目标正是本成员时直接按本轮点选处理，不等下一轮消费动作。
-        // Radio group parent: aggregated view; `current` switches the group.
-        // A self-target reports clicked in the same frame.
-        let mut parent_self_pick = false;
-        if let Some((parent_id, group_name)) = &group_parent {
-            let (group_click, _) = handle_state(
-                *parent_id,
-                &[state::CURRENT_ARG],
-                |name, value| {
-                    name != "current" || group_member_id(group_name, value).is_some()
-                },
-                |name, value| {
-                    if name != "current" {
-                        return;
-                    }
-                    match group_member_id(group_name, value) {
-                        Some(member) if member == dmi_id => parent_self_pick = true,
-                        Some(member) => {
-                            if let Some(member_egui) = id::locate(member) {
-                                access::post_action(member_egui, access::DMIAction::Click);
-                            }
-                        }
-                        None => {}
-                    }
-                },
-            );
-            observe_group_parent(*parent_id, enabled, group_click);
-        }
-        let clicked = clicked || trigger_click || parent_self_pick;
+        let clicked = clicked || trigger_click;
         DMIUpdate::new(dmi_id, clicked, clicked || trigger_changed)
     }
+
+    /// 单选组成员：绘制与点选都读写组绑定值，父编号当帧同步。
+    /// Group member: drawing and picking read and write the group binding;
+    /// the parent record is refreshed in the same frame.
+    fn show_member(mut self, ui: &mut Ui) -> DMIUpdate {
+        let Some(bound) = self.bound.as_deref_mut() else {
+            return DMIUpdate::new(DMIId::SYSTEM, false, false);
+        };
+        let group_name = self.group.clone().unwrap_or_default();
+        let child_name = format!("{}_{}", group_name, sanitize_name(self.text));
+        let parent_known = id::id_by_name(&group_name);
+        let child_known = id::id_by_name(&child_name);
+        let parent_enabled = enabled_effective(parent_known, self.enabled);
+        let parent_visible = visible_effective(parent_known, true);
+        // 组父编号被隐藏：整组不绘制，但请求照常处理。
+        // Group hidden by override: skip drawing, still serve requests.
+        if !parent_visible {
+            if let Some(child) = child_known {
+                let (pick, _) =
+                    handle_state(child, &RADIO_MEMBER_ARGS, |_, _| true, |_, _| {});
+                if pick {
+                    *bound = self.text.to_owned();
+                }
+                if let Some(mut snapshot) = observe::snapshot_of(child) {
+                    snapshot.visible = false;
+                    observe::observe(child, snapshot);
+                }
+            }
+            if let Some(parent_id) = parent_known {
+                handle_group_state(parent_id, &group_name, bound);
+                observe_group_parent(parent_id, bound.as_str(), parent_enabled);
+            }
+            return DMIUpdate::new(child_known.unwrap_or(DMIId::SYSTEM), false, false);
+        }
+        let label = text_effective(child_known, self.text);
+        let selected_now = bound.as_str() == self.text;
+        let radio = RadioButton::new(selected_now, label.as_str());
+        let response = ui.add_enabled(parent_enabled, radio);
+        let actions = access::take_actions(response.id);
+        let parent_id = id::allocate(response.id, DMIWidgetKind::Radio, &group_name);
+        let dmi_id =
+            id::allocate_child(response.id, DMIWidgetKind::Radio, &child_name, parent_id);
+        let (trigger_click, trigger_changed) =
+            handle_state(dmi_id, &RADIO_MEMBER_ARGS, |_, _| true, |_, _| {});
+        // 父编号受理：`current` 直写组绑定值，当帧生效并可复查。
+        // Parent accepts `current`; the group binding is written at once.
+        handle_group_state(parent_id, &group_name, bound);
+        if focus_requested(dmi_id) {
+            response.request_focus();
+        }
+        let clicked = response.clicked()
+            || (parent_enabled && access::clicked_by_actions(&actions))
+            || trigger_click;
+        if clicked {
+            *bound = self.text.to_owned();
+        }
+        let mut basics = DMIBasics::OptionItem { text: label };
+        let mut flags =
+            DMIFlags::from_response(&response, parent_enabled).with_actions(&actions);
+        flags.changed |= trigger_changed;
+        let rect = observe::response_rect(&response);
+        let mut visible = response.visible();
+        state_overrides::merge_into(dmi_id, &mut basics, &mut flags, &mut visible);
+        observe::observe(dmi_id, DMIWidgetSnapshot { basics, flags, rect, visible });
+        let enabled_now = enabled_effective(Some(parent_id), self.enabled);
+        observe_group_parent(parent_id, bound.as_str(), enabled_now);
+        DMIUpdate::new(dmi_id, clicked, clicked || trigger_changed)
+    }
+}
+
+/// 处理单选组父编号的 State 请求；`current` 必须对上某个成员文本。
+/// Handles group-parent requests; `current` must match a member text.
+fn handle_group_state(parent_id: DMIId, group_name: &str, bound: &mut String) {
+    handle_state(
+        parent_id,
+        &RADIO_GROUP_ARGS,
+        |name, value| name != "current" || group_member_id(group_name, value).is_some(),
+        |name, value| {
+            if name == "current" && group_member_id(group_name, value).is_some() {
+                *bound = value.as_str().unwrap_or_default().to_owned();
+            }
+        },
+    );
 }
 
 // ============================================================================
@@ -960,7 +1068,35 @@ pub struct DMISelect<'a, Value: PartialEq + Clone + std::fmt::Display> {
     individual_ids: bool,
 }
 
+/// 按显示文本在扁平选项与分组选项里查找原始候选值。
+/// Finds an option by display text across flat and grouped lists.
+fn find_option_value<'v, V: std::fmt::Display>(
+    options: &'v [V],
+    groups: &'v [(&'v str, &'v [V])],
+    text: &str,
+) -> Option<&'v V> {
+    options
+        .iter()
+        .find(|option| option.to_string() == text)
+        .or_else(|| {
+            groups
+                .iter()
+                .flat_map(|(_, group_options)| group_options.iter())
+                .find(|option| option.to_string() == text)
+        })
+}
+
 impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
+    /// 全部候选显示文本（扁平选项 + 各组内选项）。
+    /// Every option's display text, flat and grouped together.
+    fn option_texts(&self) -> Vec<String> {
+        let mut texts: Vec<String> = self.options.iter().map(ToString::to_string).collect();
+        for (_, group_options) in self.groups {
+            texts.extend(group_options.iter().map(ToString::to_string));
+        }
+        texts
+    }
+
     /// 构建下拉菜单并绑定当前值与候选项。
     /// Build a select bound to current value and options.
     pub fn new(label: &'a str, current: &'a mut Value, options: &'a [Value]) -> Self {
@@ -1022,18 +1158,23 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
         {
                 handle_state(
                     known,
-                    &[state::CURRENT_ARG],
+                    &SELECT_ARGS,
                     |name, value| {
                         name != "current"
-                            || self.options.iter().any(|option| {
-                                option.to_string() == value.as_str().unwrap_or_default()
-                            })
+                            || find_option_value(
+                                self.options,
+                                self.groups,
+                                value.as_str().unwrap_or_default(),
+                            )
+                            .is_some()
                     },
                     |name, value| {
                         if name == "current"
-                            && let Some(option) = self.options.iter().find(|option| {
-                                option.to_string() == value.as_str().unwrap_or_default()
-                            })
+                            && let Some(option) = find_option_value(
+                                self.options,
+                                self.groups,
+                                value.as_str().unwrap_or_default(),
+                            )
                         {
                             *self.current = option.clone();
                         }
@@ -1054,16 +1195,21 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
         let mut trigger_pick: Option<Value> = None;
         // 先收集登记所需信息：组头与选项的名称和 egui 身份。
         // Collected for registration: group headers and options with slot info.
-        let mut drawn_groups: Vec<(String, Response, Vec<access::DMIAction>)> = Vec::new();
-        let mut drawn_options: Vec<(Option<usize>, String, bool, Response)> = Vec::new();
+        let base_name = self.dmi_name.clone().unwrap_or_default();
+        let mut drawn_groups: Vec<(String, String, Response, Vec<access::DMIAction>)> = Vec::new();
+        let mut drawn_options: Vec<(Option<usize>, String, String, bool, Response)> = Vec::new();
         let mut virtual_pick = false;
         let outer = ui.add_enabled_ui(enabled, |ui| {
             combo.show_ui(ui, |ui| {
                 if self.groups.is_empty() {
                     for option in self.options {
-                        let option_response =
-                            ui.selectable_label(option == self.current, option.to_string());
                         let option_selected = option == self.current;
+                        let (shown, option_response) = option_row(
+                            ui,
+                            &base_name,
+                            &option.to_string(),
+                            option_selected,
+                        );
                         let option_actions = access::take_actions(option_response.id);
                         let real_click = option_response.clicked();
                         let option_clicked =
@@ -1071,6 +1217,7 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                         drawn_options.push((
                             None,
                             option.to_string(),
+                            shown,
                             option_selected,
                             option_response,
                         ));
@@ -1084,16 +1231,23 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                 } else {
                     for (group_index, (group_name, group_options)) in self.groups.iter().enumerate()
                     {
-                        let header = ui.add(
-                            egui::Label::new(RichText::new(*group_name).weak().small())
-                                .selectable(false),
-                        );
+                        let (header_shown, header) =
+                            header_row(ui, &base_name, group_name);
                         let header_actions = access::take_actions(header.id);
-                        drawn_groups.push(((*group_name).to_owned(), header, header_actions));
+                        drawn_groups.push((
+                            (*group_name).to_owned(),
+                            header_shown,
+                            header,
+                            header_actions,
+                        ));
                         for option in *group_options {
-                            let option_response =
-                                ui.selectable_label(option == self.current, option.to_string());
                             let option_selected = option == self.current;
+                            let (shown, option_response) = option_row(
+                                ui,
+                                &base_name,
+                                &option.to_string(),
+                                option_selected,
+                            );
                             let option_actions = access::take_actions(option_response.id);
                             let real_click = option_response.clicked();
                             let option_clicked =
@@ -1101,6 +1255,7 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                             drawn_options.push((
                                 Some(group_index),
                                 option.to_string(),
+                                shown,
                                 option_selected,
                                 option_response,
                             ));
@@ -1128,26 +1283,26 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
             // Close the popup after a simulated pick, like a real click.
             egui::Popup::close_all(ui.ctx());
         }
-        let dmi_id = register(
-            inner.response.id,
-            DMIWidgetKind::Select,
-            &self.dmi_name,
-            &SELECT_FUNCTION,
-        );
+        let dmi_id = register(inner.response.id, DMIWidgetKind::Select, &self.dmi_name);
         let (trigger_click, trigger_changed) = handle_state(
             dmi_id,
-            &[state::CURRENT_ARG],
+            &SELECT_ARGS,
             |name, value| {
                 name != "current"
-                    || self.options.iter().any(|option| {
-                        option.to_string() == value.as_str().unwrap_or_default()
-                    })
+                    || find_option_value(
+                        self.options,
+                        self.groups,
+                        value.as_str().unwrap_or_default(),
+                    )
+                    .is_some()
             },
             |name, value| {
                 if name == "current"
-                    && let Some(option) = self.options.iter().find(|option| {
-                        option.to_string() == value.as_str().unwrap_or_default()
-                    })
+                    && let Some(option) = find_option_value(
+                        self.options,
+                        self.groups,
+                        value.as_str().unwrap_or_default(),
+                    )
                 {
                     *self.current = option.clone();
                 }
@@ -1185,13 +1340,11 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                         DMIWidgetKind::Select,
                         &child_name,
                         dmi_id,
-                        "expand",
-                        &PICK_FUNCTION,
                     );
                     let text = option.to_string();
                     child_ids.insert(text.clone(), child_id);
                     let (child_click, _) =
-                        handle_state(child_id, &[state::SELECTED_ARG], |_, _| true, |_, _| {});
+                        handle_state(child_id, &OPTION_ARGS, |_, _| true, |_, _| {});
                     if child_click {
                         trigger_pick = Some(option.clone());
                     }
@@ -1200,14 +1353,11 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                             child_id,
                             DMIWidgetSnapshot {
                                 basics: DMIBasics::OptionItem {
-                                    text,
-                                    selected: option == self.current,
+                                    text: text_effective(Some(child_id), &text),
                                 },
                                 flags: DMIFlags {
-                                    enabled,
-                                    hovered: false,
+                                    enabled: enabled_effective(Some(child_id), enabled),
                                     clicked: false,
-                                    pressed: false,
                                     focused: false,
                                     changed: false,
                                 },
@@ -1229,12 +1379,10 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                         DMIWidgetKind::Select,
                         &group_full,
                         dmi_id,
-                        "expand",
-                        &GROUP_HEADER_FUNCTION,
                     );
                     group_full_names.push(group_full.clone());
                     group_ids.push(group_id);
-                    handle_state(group_id, &[], |_, _| true, |_, _| {});
+                    handle_state(group_id, &HEADER_ARGS, |_, _| true, |_, _| {});
                     // 未绘制的组头登记为标记不可见的状态记录。
                     // Undrawn headers keep invisible snapshots for locating.
                     if !drawn_group_names.contains(group_name) {
@@ -1242,14 +1390,11 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                             group_id,
                             DMIWidgetSnapshot {
                                 basics: DMIBasics::OptionItem {
-                                    text: group_name.to_string(),
-                                    selected: false,
+                                    text: text_effective(Some(group_id), group_name),
                                 },
                                 flags: DMIFlags {
                                     enabled,
-                                    hovered: false,
                                     clicked: false,
-                                    pressed: false,
                                     focused: false,
                                     changed: false,
                                 },
@@ -1266,13 +1411,11 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                             DMIWidgetKind::Select,
                             &child_name,
                             group_id,
-                            "expand",
-                            &PICK_FUNCTION,
                         );
                         let text = option.to_string();
                         child_ids.insert(text.clone(), child_id);
                         let (child_click, _) =
-                            handle_state(child_id, &[state::SELECTED_ARG], |_, _| true, |_, _| {});
+                            handle_state(child_id, &OPTION_ARGS, |_, _| true, |_, _| {});
                         if child_click {
                             trigger_pick = Some(option.clone());
                         }
@@ -1281,14 +1424,11 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                                 child_id,
                                 DMIWidgetSnapshot {
                                     basics: DMIBasics::OptionItem {
-                                        text,
-                                        selected: option == self.current,
+                                        text: text_effective(Some(child_id), &text),
                                     },
                                     flags: DMIFlags {
-                                        enabled,
-                                        hovered: false,
+                                        enabled: enabled_effective(Some(child_id), enabled),
                                         clicked: false,
-                                        pressed: false,
                                         focused: false,
                                         changed: false,
                                     },
@@ -1305,30 +1445,25 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
         // Drawn children re-register with real response ids, updating locating.
         if self.individual_ids || !self.groups.is_empty() {
             let base_name = id::name_of(dmi_id).unwrap_or_default();
-            for (group_name, header, header_actions) in &drawn_groups {
+            for (group_name, header_shown, header, header_actions) in &drawn_groups {
                 let group_full = format!("{base_name}_{}", sanitize_name(group_name));
                 let header_id = id::allocate_child(
                     header.id,
                     DMIWidgetKind::Select,
                     &group_full,
                     dmi_id,
-                    "expand",
-                    &GROUP_HEADER_FUNCTION,
                 );
                 let mut basics = DMIBasics::OptionItem {
-                    text: group_name.clone(),
-                    selected: false,
+                    text: header_shown.clone(),
                 };
                 let mut flags =
                     DMIFlags::from_response(header, enabled).with_actions(header_actions);
-                let mut rect = observe::response_rect(header);
+                let rect = observe::response_rect(header);
                 let mut visible = header.visible();
-                state_overrides::merge_into(
-                    header_id, &mut basics, &mut flags, &mut rect, &mut visible,
-                );
+                state_overrides::merge_into(header_id, &mut basics, &mut flags, &mut visible);
                 observe::observe(header_id, DMIWidgetSnapshot { basics, flags, rect, visible });
             }
-            for (group_slot, option_text, option_selected, option_response) in &drawn_options {
+            for (group_slot, option_text, shown, _selected, option_response) in &drawn_options {
                 let (parent_name, parent_id) = match group_slot {
                     Some(index) => (
                         group_full_names
@@ -1345,17 +1480,14 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                     DMIWidgetKind::Select,
                     &child_name,
                     parent_id,
-                    "expand",
-                    &PICK_FUNCTION,
                 );
                 let mut basics = DMIBasics::OptionItem {
-                    text: option_text.clone(),
-                    selected: *option_selected,
+                    text: shown.clone(),
                 };
                 let mut flags = DMIFlags::from_response(option_response, enabled);
-                let mut rect = observe::response_rect(option_response);
+                let rect = observe::response_rect(option_response);
                 let mut visible = option_response.visible();
-                state_overrides::merge_into(child_id, &mut basics, &mut flags, &mut rect, &mut visible);
+                state_overrides::merge_into(child_id, &mut basics, &mut flags, &mut visible);
                 observe::observe(child_id, DMIWidgetSnapshot { basics, flags, rect, visible });
             }
         }
@@ -1367,15 +1499,15 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
         }
         let mut basics = DMIBasics::Select {
             current: self.current.to_string(),
-            options: self.options.iter().map(ToString::to_string).collect(),
+            options: self.option_texts(),
         };
         let mut flags =
             DMIFlags::from_response(&inner.response, enabled).with_actions(&actions);
         flags.clicked |= trigger_click;
         flags.changed |= trigger_changed;
-        let mut rect = observe::response_rect(&inner.response);
+        let rect = observe::response_rect(&inner.response);
         let mut visible = inner.response.visible();
-        state_overrides::merge_into(dmi_id, &mut basics, &mut flags, &mut rect, &mut visible);
+        state_overrides::merge_into(dmi_id, &mut basics, &mut flags, &mut visible);
         observe::observe(dmi_id, DMIWidgetSnapshot { basics, flags, rect, visible });
         // 本次点选发生在某个子项上时，返回值携带该子项编号，日志据此显示小数编号。
         // When an option was picked this frame, the update carries its child id.
@@ -1400,6 +1532,8 @@ pub struct DMISlider<'a, Value: Numeric> {
     range: RangeInclusive<Value>,
     /// 标签文本。 / Optional label text.
     label: Option<&'a str>,
+    /// 是否可交互。 / Whether interactive.
+    enabled: bool,
     /// 悬停提示文本。 / Hover tooltip text.
     tooltip: Option<String>,
     /// DMI 注册名称（命名不同则额外分配编号）。
@@ -1414,9 +1548,16 @@ impl<'a, Value: Numeric> DMISlider<'a, Value> {
             value,
             range: range.into(),
             label: None,
+            enabled: true,
             tooltip: None,
             dmi_name: None,
         }
+    }
+
+    /// 设置是否可交互。 / Set interactivity.
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
     }
 
     /// 设置标签文本。 / Set the label text.
@@ -1443,6 +1584,7 @@ impl<'a, Value: Numeric> DMISlider<'a, Value> {
         let range_start = (*self.range.start()).to_f64();
         let range_end = (*self.range.end()).to_f64();
         let known_id = self.dmi_name.as_deref().and_then(id::id_by_name);
+        let enabled = enabled_effective(known_id, self.enabled);
         // 可见性覆盖为 false 时跳过绘制，但仍处理请求并更新记录。
         // Hidden by override: skip drawing, still serve requests.
         if let Some(known) = known_id
@@ -1450,7 +1592,7 @@ impl<'a, Value: Numeric> DMISlider<'a, Value> {
         {
                 handle_state(
                     known,
-                    &[state::VALUE_ARG],
+                    &SLIDER_ARGS,
                     |_, _| true,
                     |name, value| {
                         if name == "value" {
@@ -1467,26 +1609,22 @@ impl<'a, Value: Numeric> DMISlider<'a, Value> {
         }
         let mut slider = egui::Slider::new(self.value, self.range);
         if let Some(label) = self.label {
-            slider = slider.text(label);
+            // 标签文本同样接受覆盖。 / The label text takes overrides too.
+            slider = slider.text(text_effective(known_id, label));
         }
-        let response = ui.add(slider);
+        let response = ui.add_enabled(enabled, slider);
         let response = match &self.tooltip {
             Some(hover_text) => response.on_hover_text(hover_text.clone()),
             None => response,
         };
         let actions = access::take_actions(response.id);
-        if access::clicked_by_actions(&actions) || access::focus_by_actions(&actions) {
+        if access::clicked_by_actions(&actions) {
             response.request_focus();
         }
-        let dmi_id = register(
-            response.id,
-            DMIWidgetKind::Slider,
-            &self.dmi_name,
-            &SLIDER_FUNCTION,
-        );
+        let dmi_id = register(response.id, DMIWidgetKind::Slider, &self.dmi_name);
         let (trigger_click, trigger_changed) = handle_state(
             dmi_id,
-            &[state::VALUE_ARG],
+            &SLIDER_ARGS,
             |_, _| true,
             |name, value| {
                 if name == "value" {
@@ -1494,7 +1632,7 @@ impl<'a, Value: Numeric> DMISlider<'a, Value> {
                 }
             },
         );
-        if focus_requested(dmi_id) {
+        if trigger_click || focus_requested(dmi_id) {
             response.request_focus();
         }
         let mut basics = DMIBasics::Slider {
@@ -1503,12 +1641,12 @@ impl<'a, Value: Numeric> DMISlider<'a, Value> {
             minimum: range_start,
             maximum: range_end,
         };
-        let mut flags = DMIFlags::from_response(&response, true).with_actions(&actions);
+        let mut flags = DMIFlags::from_response(&response, enabled).with_actions(&actions);
         flags.clicked |= trigger_click;
         flags.changed |= trigger_changed;
-        let mut rect = observe::response_rect(&response);
+        let rect = observe::response_rect(&response);
         let mut visible = response.visible();
-        state_overrides::merge_into(dmi_id, &mut basics, &mut flags, &mut rect, &mut visible);
+        state_overrides::merge_into(dmi_id, &mut basics, &mut flags, &mut visible);
         observe::observe(dmi_id, DMIWidgetSnapshot { basics, flags, rect, visible });
         let clicked = response.clicked() || access::clicked_by_actions(&actions) || trigger_click;
         DMIUpdate::new(dmi_id, clicked, response.changed() || trigger_changed)
@@ -1537,38 +1675,27 @@ fn group_member_id(group_name: &str, value: &Value) -> Option<DMIId> {
     id::id_by_name(&format!("{group_name}_{}", sanitize_name(text)))
 }
 
-/// 聚合单选组父编号快照：候选、当前选中与成员状态位取并集。
-/// Writes the radio-group parent snapshot aggregated from members.
-fn observe_group_parent(parent_id: DMIId, enabled: bool, trigger_click: bool) {
-    let mut current = String::new();
+/// 聚合单选组父编号快照：候选取自成员登记，选中值取自组绑定。
+/// Group parent snapshot: options from members, current from the binding.
+fn observe_group_parent(parent_id: DMIId, bound: &str, enabled: bool) {
     let mut options: Vec<String> = Vec::new();
     let mut flags = DMIFlags {
         enabled,
-        hovered: false,
-        clicked: trigger_click,
-        pressed: false,
+        clicked: false,
         focused: false,
         changed: false,
     };
     let mut bounds: Option<(f32, f32, f32, f32)> = None;
     let mut visible = false;
-    for record in id::list_id()
-        .iter()
-        .filter(|record| record.parent.0 == parent_id)
-    {
+    for record in id::list_id().iter().filter(|record| record.parent == parent_id) {
         let Some(member) = observe::snapshot_of(record.id) else {
             continue;
         };
-        let DMIBasics::OptionItem { text, selected } = &member.basics else {
+        let DMIBasics::OptionItem { text } = &member.basics else {
             continue;
         };
-        if *selected && current.is_empty() {
-            current = text.clone();
-        }
         options.push(text.clone());
-        flags.hovered |= member.flags.hovered;
         flags.clicked |= member.flags.clicked;
-        flags.pressed |= member.flags.pressed;
         flags.focused |= member.flags.focused;
         flags.changed |= member.flags.changed;
         visible |= member.visible;
@@ -1590,7 +1717,10 @@ fn observe_group_parent(parent_id: DMIId, enabled: bool, trigger_click: bool) {
     observe::observe(
         parent_id,
         DMIWidgetSnapshot {
-            basics: DMIBasics::Select { current, options },
+            basics: DMIBasics::Select {
+                current: bound.to_owned(),
+                options,
+            },
             flags,
             rect: bounds.unwrap_or((0.0, 0.0, 0.0, 0.0)),
             visible,
@@ -1722,13 +1852,12 @@ mod tests {
         let _guard = crate::dmi::session_test_lock()
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut bound = "乙".to_owned();
         for _frame in 0..3 {
             egui::__run_test_ui(|ui| {
                 DesignLanguages::install(ui.ctx());
                 for option in ["甲", "乙", "丙"] {
-                    let _ = DMIRadio::new(option == "乙", option)
-                        .group("case_agg_radio")
-                        .show(ui);
+                    let _ = DMIRadio::in_group("case_agg_radio", &mut bound, option).show(ui);
                 }
             });
         }
@@ -1746,8 +1875,52 @@ mod tests {
         );
     }
 
-    /// 无名称的组件不注册（id 为 SYSTEM），功能映射由 id 层承载。
-    /// Unnamed widgets stay unregistered; the id layer owns function maps.
+    /// 复选框的文本覆盖同时出现在绘制层与上报层。
+    /// Checkbox text override must reach both canvas and report.
+    #[test]
+    fn checkbox_text_override_reaches_canvas() {
+        let _guard = crate::dmi::session_test_lock()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let ctx = egui::Context::default();
+        DesignLanguages::install(&ctx);
+        let mut flag = true;
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let _ = DMICheckbox::new(&mut flag, "开启同步")
+                .dmi_name("case_canvas_check")
+                .show(ui);
+        });
+        output.textures_delta.clear();
+        let target = id::id_by_name("case_canvas_check").expect("复选框应已登记");
+        state_overrides::set_override(target, "widget_text", Value::from("矩阵文本"));
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let _ = DMICheckbox::new(&mut flag, "开启同步")
+                .dmi_name("case_canvas_check")
+                .show(ui);
+        });
+        let drawn: Vec<String> = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text_shape) => Some(text_shape.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect();
+        output.textures_delta.clear();
+        assert!(
+            drawn.iter().any(|text| text == "矩阵文本"),
+            "绘制文本应包含覆盖值，实际为 {drawn:?}"
+        );
+        assert!(
+            !drawn.iter().any(|text| text == "开启同步"),
+            "旧声明文本不应再被绘制，实际为 {drawn:?}"
+        );
+        let snapshot = observe::snapshot_of(target).expect("状态记录存在");
+        assert_eq!(snapshot.basics.widget_text(), "矩阵文本", "上报与绘制一致");
+    }
+
+    /// 无名称的组件不注册（编号为 SYSTEM），不写入任何条目。
+    /// Unnamed widgets stay unregistered and never enter the table.
     #[test]
     fn undeclared_widget_stays_unregistered() {
         let _guard = crate::dmi::session_test_lock()
@@ -1769,13 +1942,12 @@ mod tests {
         let _guard = crate::dmi::session_test_lock()
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut bound = "甲".to_owned();
         for _frame in 0..3 {
             egui::__run_test_ui(|ui| {
                 DesignLanguages::install(ui.ctx());
                 for option in ["甲", "乙", "丙"] {
-                    let _ = DMIRadio::new(false, option)
-                        .group("case_group_radio")
-                        .show(ui);
+                    let _ = DMIRadio::in_group("case_group_radio", &mut bound, option).show(ui);
                 }
             });
         }
@@ -1797,11 +1969,7 @@ mod tests {
             .collect();
         assert_eq!(minors, vec![1, 2, 3], "子号按出现顺序 父号.1/.2/.3");
         for record in group_records.iter().filter(|record| !record.id.is_root()) {
-            assert_eq!(
-                record.parent,
-                (parent.id, "select".to_owned()),
-                "子号 parent 元组指向父号与触及方式"
-            );
+            assert_eq!(record.parent, parent.id, "子编号的 parent 指向父编号");
         }
     }
 

@@ -39,8 +39,9 @@ pub enum DMIBasics {
     Select { current: String, options: Vec<String> },
     /// 滑块：标签、数值与范围。 / Slider with label, value and range.
     Slider { label: Option<String>, value: f64, minimum: f64, maximum: f64 },
-    /// 下拉子/孙项与单选组成员共用形态。 / Shared option shape for child items.
-    OptionItem { text: String, selected: bool },
+    /// 下拉子/孙项与单选组成员共用形态；选中状态由父编号观察。
+    /// Shared option shape; the parent record carries the selection.
+    OptionItem { text: String },
 }
 
 impl DMIBasics {
@@ -59,13 +60,11 @@ impl DMIBasics {
         }
     }
 
-    /// 覆盖表写入选中状态：单选框、组成员与下拉选项适用。
-    /// Applies an override selection for radio-like and option widgets.
+    /// 覆盖表写入选中状态：仅独立单选框适用。
+    /// Applies an override selection; standalone radios only.
     pub fn set_selected(&mut self, selected: bool) {
-        match self {
-            Self::Radio { selected: slot, .. }
-            | Self::OptionItem { selected: slot, .. } => *slot = selected,
-            _ => {}
+        if let Self::Radio { selected: slot, .. } = self {
+            *slot = selected;
         }
     }
 
@@ -93,12 +92,8 @@ impl DMIBasics {
 pub struct DMIFlags {
     /// 组件声明的可交互。 / Declared interactivity.
     pub enabled: bool,
-    /// 上一帧悬停。 / Hovered last frame.
-    pub hovered: bool,
     /// 上一帧点击。 / Clicked last frame.
     pub clicked: bool,
-    /// 指针按下于其上。 / Pointer held down on it.
-    pub pressed: bool,
     /// 持有键盘焦点。 / Holding keyboard focus.
     pub focused: bool,
     /// 上一帧数据变更。 / Bound data changed last frame.
@@ -111,9 +106,7 @@ impl DMIFlags {
     pub fn from_response(response: &Response, enabled: bool) -> Self {
         Self {
             enabled,
-            hovered: response.hovered(),
             clicked: response.clicked(),
-            pressed: response.is_pointer_button_down_on(),
             focused: response.has_focus(),
             changed: response.changed(),
         }
@@ -123,7 +116,6 @@ impl DMIFlags {
     /// Merges virtual actions so simulated clicks equal real ones.
     pub fn with_actions(mut self, actions: &[DMIAction]) -> Self {
         self.clicked |= access::clicked_by_actions(actions);
-        self.hovered |= access::hovered_by_actions(actions);
         self
     }
 }
@@ -165,7 +157,7 @@ mod tests {
     use super::*;
     use crate::dmi::call_dmi;
     use crate::ui::design::DesignLanguages;
-    use crate::ui::{DMIButton, UIEntry};
+    use crate::ui::DMIButton;
     use egui::Id;
 
     /// 状态记录写入后读取一致，SYSTEM 编号被拒绝写入。
@@ -176,15 +168,12 @@ mod tests {
             Id::NULL.with("obs_probe"),
             crate::ui::id::DMIWidgetKind::Button,
             "case_observe_probe",
-            &[("press", &[UIEntry::LeftClick])],
         );
         let snapshot = DMIWidgetSnapshot {
             basics: DMIBasics::Button { text: "观察".to_owned() },
             flags: DMIFlags {
                 enabled: true,
-                hovered: false,
                 clicked: false,
-                pressed: false,
                 focused: false,
                 changed: false,
             },
@@ -225,7 +214,7 @@ mod tests {
             record.id.major
         ));
         assert!(standard.contains("\"enabled\":true"), "{standard}");
-        assert!(standard.contains("\"widget_function\""), "{standard}");
+        assert!(!standard.contains("\"widget_function\""), "{standard}");
         let complex = call_dmi(&format!(
             "{{\"request_type\":\"OBSERVATION\",\"interface\":\"check_widget_status\",\"target_id\":{},\"complexity\":\"complex\"}}",
             record.id.major
@@ -243,7 +232,6 @@ mod tests {
             Id::NULL.with("ghost_probe"),
             crate::ui::id::DMIWidgetKind::Slider,
             "case_ghost_probe",
-            &[("set", &[UIEntry::Drag])],
         );
         let response = call_dmi(&format!(
             "{{\"request_type\":\"OBSERVATION\",\"interface\":\"check_widget_status\",\"target_id\":{},\"complexity\":\"standard\"}}",

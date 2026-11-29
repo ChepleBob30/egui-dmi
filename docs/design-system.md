@@ -54,10 +54,8 @@ egui_dmi::ui::DesignLanguages::install(&ctx);
 
 只有声明了注册名称的组件才会进入编号注册表；没有声明名称的组件照常显示，
 但 `DMIUpdate.id` 等于 `DMIId::SYSTEM`，可以据此判断该组件没有被注册。
-功能映射（每个功能名称对应哪些 `UIEntry` 触及方式）保存在编号注册表这一层，
-组件对象自己不持有这个字段；下拉菜单与单选组的父编号功能由组件实现代码在登记时
-声明（分别是 `expand` 与 `select`），其余组件的功能映射可以由使用方通过
-`id::allocate()` 预登记。
+注册表条目只保存编号、类型、上级编号与名称四部分；DMI 操作组件一律使用
+左键点击，不再登记功能名称与触及方式。
 
 ```rust
 DMIButton::primary("保存设置").dmi_name("save_button").show(ui);
@@ -72,6 +70,8 @@ DMILabel::heading("标题").show(ui);
 DMITextInput::new(&mut text).placeholder("搜索…").show(ui);
 DMICheckbox::new(&mut checked, "启用加速").show(ui);
 DMIRadio::new(is_selected, "选项 A").show(ui);
+// 单选组成员：整组共用一个绑定值与父编号。
+DMIRadio::in_group("quality_radio", &mut quality_mode, "高画质").show(ui);
 DMISelect::new("模式", &mut current, &options).show(ui);
 DMISelect::grouped("预设", &mut current, PRESET_GROUPS).show(ui);  // 分组下拉，三层编号
 DMISlider::new(&mut volume, 0.0..=100.0).show(ui);
@@ -82,9 +82,8 @@ DMISlider::new(&mut volume, 0.0..=100.0).show(ui);
 - `DMIButton` 由本库自己绘制，按"禁用、按下、悬停、常态"四种情况分别着色，
   优先级从禁用开始依次判断；其余组件复用 egui 的原生控件，
   外观由安装设计参数后的全局样式统一控制。
-- 注册表里的每条记录包含五部分内容：编号、类型、（上级编号与上级功能名）、
-  名称、功能映射，可以用 `list_id()` 读出全部内容
-  （详见 `docs/id-system.md` 的完整说明）。
+- 注册表里的每条记录包含四部分内容：编号、类型、上级编号、名称，
+  可以用 `list_id()` 读出全部内容（详见 `docs/id-system.md` 的完整说明）。
 - `DMIUpdate` 是纯数据记录 `{ id, clicked, changed }`，可以复制、可以比较。
   egui 的 `Response` 只在组件 `show()` 内部使用，不会返回给调用方。
   其中 `id` 是组件在注册表中的编号（例如 `3`、`5.2`、`6.1.2`，0 号留给系统），
@@ -125,30 +124,41 @@ complex 再追加 `suggestion`（修改建议）。
 
 - `greet`：自检问候接口，只支持 OBSERVATION，`target_id` 固定为 0。
   simple 返回欢迎语；standard 追加项目名称；complex 再追加依赖库及其版本。
+- `list_widgets`：列出注册表全部条目（编号、名称、类型、上级编号），
+  只支持 OBSERVATION，`target_id` 固定为 0；simple 档只返回条目数量。
+  测试脚本用它枚举全部目标编号。
 - `check_widget_status`：读取指定编号组件的当前状态，支持 OBSERVATION
-  与 ACCESS 两种请求类型（ACCESS 会先沿功能链模拟操作触及目标，再返回同样的内容）。
+  与 ACCESS 两种请求类型（ACCESS 会先沿上级编号链逐层左键点击触及目标，再返回同样的内容）。
   simple 返回 `widget_name`、`widget_type`、`widget_text`；
-  standard 追加 `enabled`、`widget_function`，并按组件类型追加状态字段
-  （复选框的 `checked`、单选类的 `selected`、下拉的 `current` 与 `options`、
-  滑块的 `value`、`minimum`、`maximum`）；
-  complex 再追加五个交互状态字段（`hovered`、`clicked`、`pressed`、
-  `focused`、`changed`）以及 `rect`（位置与大小）和 `visible`（是否可见）。
+  standard 追加 `enabled`，并按组件类型追加状态字段
+  （复选框的 `checked`、独立单选框的 `selected`、下拉与单选组父编号的
+  `current` 与 `options`、滑块的 `value`、`minimum`、`maximum`；
+  下拉子项与孙项、单选组成员没有专属字段，选中情况从父编号读取）；
+  complex 再追加 `clicked`、`focused`、`changed` 三个交互状态字段，
+  以及 `rect`（位置与大小）和 `visible`（是否可见）。
   这些数据来自组件每帧写入 `src/dmi/observe.rs` 的状态记录。
 - `change_widget_status`：修改指定编号组件的状态，只支持 STATE。
   在命令中附加想修改的参数即可，参数名与本节 `check_widget_status` 的输出字段同名；
+  受理标准是"写入必须产生真实效果"：每个组件有自己的受理表，
+  表外参数返回 `ARGUMENT_NOT_FOUND`（例如 `rect` 只读不写，
+  标签与下拉组头不接受 `clicked`，单选组成员不接受 `selected`）。
   每个参数有自己的最低详细等级（例如 `checked` 要求 standard 及以上，
   `clicked` 触发只允许 complex），等级不足返回 `STATE_DENIED`；
-  有绑定变量的参数直接写入调用方的数据，其余参数写入 `src/dmi/widgets.rs`
-  的状态覆盖表，覆盖值同时影响绘制与上报；
-  `clicked`、`changed` 为一次性触发，等价于完成一次对应的交互动作。
+  有绑定变量的参数直接写入调用方的数据（下拉与单选组父编号的 `current`、
+  复选框的 `checked`、滑块的 `value`、输入框的 `widget_text`），
+  其余参数写入 `src/dmi/widgets.rs` 的状态覆盖表，
+  覆盖值同时影响绘制、交互判定与上报（`enabled`、`visible` 与 egui 行为一致；
+  单选组成员的启用与可见跟随组父编号）；
+  `clicked`、`changed` 为一次性触发，等价于完成一次对应的交互动作：
+  下拉子项与孙项、单选组成员的选中修改正是通过 `clicked` 触发完成的。
   demo 画廊的"DMI 调用测试台"分区用三个下拉框加一个调用按钮演示了这些入口。
 
 运行时调用：程序在终端里启动后，`DMIConsole::spawn` 启动的独立线程会逐行读取
 终端输入的标准输入（标准输入是程序默认的输入通道，在终端里就是键盘输入），
 把每条 JSON 命令排队，界面在每帧绘制结束时执行 `pump` 完成命令并把结果打印回终端。
-OBSERVATION 类命令当帧完成；ACCESS 类命令交给跨帧会话：会话按注册表里的
-上级功能名与功能映射，逐层投递虚拟点击（由组件在 `show()` 中消费，效果与真人
-操作相同），触及目标后返回与 OBSERVATION 同格式的状态应答。
+OBSERVATION 类命令当帧完成；ACCESS 类命令交给跨帧会话：会话沿注册表的
+上级编号链从根到叶逐层投递虚拟的左键点击（由组件在 `show()` 中消费，
+效果与真人操作相同），目标出现并触及后返回与 OBSERVATION 同格式的状态应答。
 同一时间只处理一条命令，超过 10 秒没有结果就返回超时错误；
 终端输出只有 JSON 行，没有提示符；图形界面里不显示任何控制台内容。
 这样人和大模型程序都可以在软件运行期间实时调用接口。

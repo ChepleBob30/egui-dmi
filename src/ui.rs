@@ -5,28 +5,6 @@ pub mod design;
 pub mod id;
 pub mod widgets;
 
-/// 组件的触及方式，登记时随功能名一起声明。
-/// Widget touch entry: declared per capability at registration, driven by Access.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UIEntry {
-    /// 左键单击（Response::clicked）。 / Primary button click.
-    LeftClick,
-    /// 右键单击（secondary_clicked）。 / Secondary button click.
-    RightClick,
-    /// 双击（double_clicked）。 / Double click.
-    DoubleClick,
-    /// 中键单击（middle_clicked）。 / Middle button click.
-    CenterClick,
-    /// 悬停（hovered）。 / Pointer hover.
-    Hover,
-    /// 拖拽（drag_started/dragged）。 / Pointer drag.
-    Drag,
-    /// 键盘焦点（gained_focus/request_focus）。 / Keyboard focus.
-    Focus,
-    /// 聚焦后按键激活（如空格勾选、方向键步进）。 / Key press while focused.
-    PressKey(egui::Key),
-}
-
 pub use design::DesignLanguages;
 pub use id::{DMIId, DMIRecord, DMIWidgetKind, list_id};
 pub use widgets::{

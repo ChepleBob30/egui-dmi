@@ -6,7 +6,7 @@ use egui_dmi::dmi::DMIConsole;
 use egui_dmi::ui::id::{self, DMIWidgetKind};
 use egui_dmi::ui::{
     DMIButton, DMICheckbox, DMILabel, DMIRadio, DMISelect, DMISlider, DMITextInput,
-    DesignLanguages, UIEntry,
+    DesignLanguages,
 };
 
 /// 场景预设分组：组名 + 组内选项，供多层编号下拉使用。
@@ -76,14 +76,6 @@ impl GalleryApp {
     /// Initializes from context: installs design language, sets defaults.
     fn new(creation_context: &eframe::CreationContext<'_>) -> Self {
         DesignLanguages::install(&creation_context.egui_ctx);
-        // 预登记 save_button 的功能映射，让 ACCESS 接口可以模拟点击它。
-        // Pre-declares the save button capability for ACCESS simulation.
-        egui_dmi::ui::id::allocate(
-            egui::Id::NULL.with("predeclare_save_button"),
-            egui_dmi::ui::DMIWidgetKind::Button,
-            "save_button",
-            &[("save", &[egui_dmi::ui::UIEntry::LeftClick])],
-        );
         let console = DMIConsole::spawn(&creation_context.egui_ctx);
         Self {
             console,
@@ -218,19 +210,18 @@ impl GalleryApp {
         )
         .show(ui);
         DMILabel::caption(
-            "标签登记规则：章节标题带 dmi_name 已入表；本行为匿名标签，故意不登记（性能设计）。",
+            "标签登记规则：章节标题带 dmi_name 已登记；本行为匿名标签，故意不登记（性能设计）。",
         )
         .show(ui);
         ui.horizontal(|ui| {
             ui.label("画质　");
             for option in self.quality_options.clone() {
-                // 组模式：quality_radio 首现得统一父号，各选项领 父号.序号。
+                // 组模式：整组共用 quality_radio 父编号，成员领父编号.序号。
                 // Group mode: shared parent id plus dotted child ids.
-                let radio_update = DMIRadio::new(self.quality_mode == option, &option)
-                    .group("quality_radio")
-                    .show(ui);
+                let radio_update =
+                    DMIRadio::in_group("quality_radio", &mut self.quality_mode, &option)
+                        .show(ui);
                 if radio_update.clicked {
-                    self.quality_mode = option.clone();
                     self.push_log(format!("[{}] 画质切换 → {option}", radio_update.id));
                 }
             }
@@ -414,20 +405,12 @@ impl GalleryApp {
             .show(ui);
         DMILabel::caption("同一块调色板同时用于文字颜色与背景颜色（对齐 dmi.md 示例）。").show(ui);
         let shared_egui_id = egui::Id::NULL.with("shared_color_palette");
-        // 严格声明制下同一 egui id 的两个命名各自携带功能映射，仍得两个编号。
-        // Under the strict gate each named use declares its own capabilities.
-        let text_plate_id = id::allocate(
-            shared_egui_id,
-            DMIWidgetKind::Button,
-            "text_color_plate",
-            &[("apply_text", &[UIEntry::LeftClick])],
-        );
-        let background_plate_id = id::allocate(
-            shared_egui_id,
-            DMIWidgetKind::Button,
-            "background_color_plate",
-            &[("apply_background", &[UIEntry::LeftClick])],
-        );
+        // 同一 egui 身份按不同名称声明，得到两个独立编号。
+        // One egui id declared under two names gets two DMI ids.
+        let text_plate_id =
+            id::allocate(shared_egui_id, DMIWidgetKind::Button, "text_color_plate");
+        let background_plate_id =
+            id::allocate(shared_egui_id, DMIWidgetKind::Button, "background_color_plate");
         DMILabel::mono(&format!("text_color_plate ⇒ id {text_plate_id}")).show(ui);
         DMILabel::mono(&format!(
             "background_color_plate ⇒ id {background_plate_id}"

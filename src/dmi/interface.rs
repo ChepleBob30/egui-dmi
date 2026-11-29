@@ -6,7 +6,6 @@ use crate::dmi::call::{
     REQUEST_TYPE_UNSUPPORTED, TARGET_ID_INVALID, TARGET_ID_MISMATCH,
 };
 use crate::dmi::observe;
-use crate::ui::UIEntry;
 use serde_json::{Value, Map};
 
 /// greet 的 OBSERVATION 实现：系统级欢迎与自检信息，target_id 固定 0 号。
@@ -38,23 +37,39 @@ pub fn greet(command: &DMICommand) -> String {
     ok_response(pairs)
 }
 
-/// 触及方式名：Debug 形态即变体名（PressKey 带键名）。
-/// Entry name reuses the Debug spelling, e.g. "PressKey(Space)".
-fn entry_name(entry: UIEntry) -> String {
-    format!("{entry:?}")
-}
-
-/// 功能映射序列化：`{"press":["LeftClick"],...}`（裁决 1A 数组原样）。
-/// Capability map as JSON object of arrays, per ruling 1A.
-fn function_json(function: &[(String, Vec<UIEntry>)]) -> Value {
-    let mut object = Map::new();
-    for (capability, entries) in function {
-        object.insert(
-            capability.clone(),
-            Value::Array(entries.iter().map(|entry| Value::String(entry_name(*entry))).collect()),
-        );
+/// 列出全部已登记编号：名称、类型与上级编号，供测试脚本枚举目标。
+/// Lists every registered record: id, name, type and parent id.
+/// 仅 OBSERVATION 类型、仅系统 0 号；standard 档起携带明细。
+/// Observation on the system id only; details from the standard tier.
+pub fn list_widgets(command: &DMICommand) -> String {
+    if command.request_type != DMIRequestType::Observation {
+        return fail_response(&REQUEST_TYPE_UNSUPPORTED, command.complexity);
     }
-    Value::Object(object)
+    if !command.target_id.is_system() {
+        return fail_response(&TARGET_ID_MISMATCH, command.complexity);
+    }
+    let records = crate::ui::id::list_id();
+    if command.complexity == DMIComplexity::Simple {
+        return ok_response(vec![(
+            "count".to_owned(),
+            Value::from(records.len() as i64),
+        )]);
+    }
+    let items: Vec<Value> = records
+        .iter()
+        .map(|record| {
+            let mut object = Map::new();
+            object.insert("id".to_owned(), Value::String(record.id.to_string()));
+            object.insert("name".to_owned(), Value::String(record.name.clone()));
+            object.insert(
+                "type".to_owned(),
+                Value::String(record.kind.as_str().to_owned()),
+            );
+            object.insert("parent".to_owned(), Value::String(record.parent.to_string()));
+            Value::Object(object)
+        })
+        .collect();
+    ok_response(vec![("widgets".to_owned(), Value::Array(items))])
 }
 
 /// 读取组件当前状态的接口，按三个详细等级返回不同内容。
@@ -85,15 +100,13 @@ pub fn status_response(command: &DMICommand) -> String {
     ];
     if command.complexity >= DMIComplexity::Standard {
         pairs.push(("enabled".to_owned(), Value::Bool(snapshot.flags.enabled)));
-        pairs.push(("widget_function".to_owned(), function_json(&record.function)));
         // 基本信息按组件类型追加：状态字段与候选、范围一并输出。
         // Type-specific state fields join the standard tier.
         match &snapshot.basics {
             crate::dmi::observe::DMIBasics::Checkbox { checked, .. } => {
                 pairs.push(("checked".to_owned(), Value::Bool(*checked)));
             }
-            crate::dmi::observe::DMIBasics::Radio { selected, .. }
-            | crate::dmi::observe::DMIBasics::OptionItem { selected, .. } => {
+            crate::dmi::observe::DMIBasics::Radio { selected, .. } => {
                 pairs.push(("selected".to_owned(), Value::Bool(*selected)));
             }
             crate::dmi::observe::DMIBasics::Select { current, options } => {
@@ -112,9 +125,7 @@ pub fn status_response(command: &DMICommand) -> String {
         }
     }
     if command.complexity >= DMIComplexity::Complex {
-        pairs.push(("hovered".to_owned(), Value::Bool(snapshot.flags.hovered)));
         pairs.push(("clicked".to_owned(), Value::Bool(snapshot.flags.clicked)));
-        pairs.push(("pressed".to_owned(), Value::Bool(snapshot.flags.pressed)));
         pairs.push(("focused".to_owned(), Value::Bool(snapshot.flags.focused)));
         pairs.push(("changed".to_owned(), Value::Bool(snapshot.flags.changed)));
         let (x, y, width, height) = snapshot.rect;

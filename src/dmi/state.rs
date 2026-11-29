@@ -48,18 +48,26 @@ const fn argument(
     DMIStateArgument { name, value_type, minimum_complexity, apply }
 }
 
-/// 全部组件通用的可修改参数（除文本与状态类外的固定项）。
-/// Arguments every widget accepts beyond its type-specific ones.
-pub const COMMON_ARGS: &[DMIStateArgument] = &[
-    argument("enabled", "bool", DMIComplexity::Standard, DMIStateApply::Override),
-    argument("hovered", "bool", DMIComplexity::Complex, DMIStateApply::Override),
-    argument("clicked", "bool", DMIComplexity::Complex, DMIStateApply::Trigger),
-    argument("pressed", "bool", DMIComplexity::Complex, DMIStateApply::Override),
-    argument("focused", "bool", DMIComplexity::Complex, DMIStateApply::Override),
-    argument("changed", "bool", DMIComplexity::Complex, DMIStateApply::Trigger),
-    argument("rect", "rect", DMIComplexity::Complex, DMIStateApply::Override),
-    argument("visible", "bool", DMIComplexity::Complex, DMIStateApply::Override),
-];
+/// 通用参数：可交互性，standard 档起写入覆盖表。
+/// Enablement argument, standard tier, stored as override.
+pub const ENABLED_ARG: DMIStateArgument =
+    argument("enabled", "bool", DMIComplexity::Standard, DMIStateApply::Override);
+/// 通用参数：可见性，complex 档写入覆盖表并跳过绘制。
+/// Visibility argument, complex tier; hides the widget as well.
+pub const VISIBLE_ARG: DMIStateArgument =
+    argument("visible", "bool", DMIComplexity::Complex, DMIStateApply::Override);
+/// 交互参数：一次点击触发，仅 complex 档，不进覆盖表。
+/// One-shot click trigger, complex tier only, never stored.
+pub const CLICKED_ARG: DMIStateArgument =
+    argument("clicked", "bool", DMIComplexity::Complex, DMIStateApply::Trigger);
+/// 交互参数：键盘焦点覆盖，仅 complex 档。
+/// Keyboard focus override, complex tier only.
+pub const FOCUSED_ARG: DMIStateArgument =
+    argument("focused", "bool", DMIComplexity::Complex, DMIStateApply::Override);
+/// 交互参数：一次数据变更触发，仅 complex 档。
+/// One-shot data-change trigger, complex tier only, never stored.
+pub const CHANGED_ARG: DMIStateArgument =
+    argument("changed", "bool", DMIComplexity::Complex, DMIStateApply::Trigger);
 
 /// 组件专属参数常量（绑定与覆盖两类文本、四种状态值）。
 /// Per-component argument constants for text and state fields.
@@ -164,31 +172,25 @@ fn type_matches(expected: &str, value: &Value) -> bool {
         "string" => value.is_string(),
         "bool" => value.is_boolean(),
         "number" => value.is_number(),
-        "rect" => value.as_object().is_some_and(|map| {
-            ["x", "y", "w", "h"]
-                .iter()
-                .all(|key| map.get(*key).is_some_and(Value::is_number))
-        }),
         _ => false,
     }
 }
 
-/// 取走发给该编号的请求并做通用校验（名称、档位、类型）。
+/// 取走发给该编号的请求并按组件的完整受理表校验（名称、档位、类型）。
 /// 校验失败时错误应答已送回，返回 None；成功返回参数与发送端。
-/// Drains and generically validates the request for one widget.
+/// Drains and validates the request against the widget's full table.
 pub fn take_validated(
     target: DMIId,
-    specific: &[DMIStateArgument],
+    accepted: &[DMIStateArgument],
 ) -> Option<StateRequest> {
     let mut pending = lock_pending();
     let index = pending.iter().position(|session| session.target == target)?;
     let session = pending.remove(index);
     for (name, value) in &session.arguments {
-        let found = specific
+        let Some(argument) = accepted
             .iter()
-            .chain(COMMON_ARGS.iter())
-            .find(|argument| argument.name == name.as_str());
-        let Some(argument) = found else {
+            .find(|argument| argument.name == name.as_str())
+        else {
             let _ = session.reply.send(argument_not_found(name, target, session.complexity));
             return None;
         };
@@ -218,23 +220,22 @@ pub struct AppliedState {
 /// Routes override and trigger values; hands bindings back.
 pub fn apply_common(
     target: DMIId,
-    specific: &[DMIStateArgument],
+    accepted: &[DMIStateArgument],
     values: &[(String, Value)],
 ) -> AppliedState {
     let mut applied = AppliedState { bindings: Vec::new(), clicked: false, changed: false };
     for (name, value) in values {
-        let argument = specific
+        let argument = accepted
             .iter()
-            .chain(COMMON_ARGS.iter())
             .find(|argument| argument.name == name.as_str());
         match argument.map(|argument| argument.apply) {
             Some(DMIStateApply::Override) => widgets::set_override(target, name, value.clone()),
             Some(DMIStateApply::Trigger) => {
-                let pressed = value.as_bool().unwrap_or(false);
+                let flag_value = value.as_bool().unwrap_or(false);
                 if name == "clicked" {
-                    applied.clicked = pressed;
+                    applied.clicked = flag_value;
                 } else {
-                    applied.changed = pressed;
+                    applied.changed = flag_value;
                 }
             }
             _ => applied.bindings.push((name.clone(), value.clone())),
@@ -274,7 +275,6 @@ pub fn step_sessions() {
 mod tests {
     use super::*;
     use crate::dmi::call::DMIRequestType;
-    use crate::ui::UIEntry;
     use egui::Id;
 
     /// 组装一条 STATE 命令。 / Builds one STATE command.
@@ -299,12 +299,7 @@ mod tests {
     /// 登记一个复选框编号供校验测试使用。
     /// Registers a checkbox id for the validation tests.
     fn register_checkbox(salt: &str, name: &str) -> DMIId {
-        id::allocate(
-            Id::NULL.with(salt),
-            id::DMIWidgetKind::Checkbox,
-            name,
-            &[("toggle", &[UIEntry::LeftClick])],
-        )
+        id::allocate(Id::NULL.with(salt), id::DMIWidgetKind::Checkbox, name)
     }
 
     /// 校验矩阵：未知参数名、类型不符、档位不足分别命中专属错误码。
@@ -559,6 +554,55 @@ mod tests {
         assert!(picked_id.ends_with(".2"), "返回值应携带子项编号：{picked_id}");
     }
 
+    /// 分组下拉的 `current` 同样命中组内选项：直接写绑定，不碰弹出层。
+    /// Grouped select: STATE `current` matches grouped options directly.
+    #[test]
+    fn grouped_select_current_matches_group_options() {
+        let _guard = crate::dmi::session_test_lock()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let ctx = egui::Context::default();
+        crate::ui::design::DesignLanguages::install(&ctx);
+        static GROUPS: &[(&str, &[&str])] = &[("画面", &["鲜亮", "柔和"]), ("声音", &["清亮"])];
+        let mut chosen: &'static str = "鲜亮";
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let mut started = false;
+        let mut response = String::new();
+        for _frame in 0..30 {
+            let mut done = false;
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let _ = crate::ui::DMISelect::grouped("sc_grp", &mut chosen, GROUPS)
+                    .dmi_name("case_grp_current")
+                    .show(ui);
+                crate::dmi::access::step_sessions(ui.ctx());
+                step_sessions();
+                if !started
+                    && let Some(parent) = id::id_by_name("case_grp_current")
+                {
+                    start_state(
+                        &command_for(
+                            parent,
+                            &[("current", Value::from("清亮"))],
+                            DMIComplexity::Standard,
+                        ),
+                        sender.clone(),
+                    );
+                    started = true;
+                }
+                if let Ok(text) = receiver.try_recv() {
+                    response = text;
+                    done = true;
+                }
+            });
+            output.textures_delta.clear();
+            if done {
+                break;
+            }
+        }
+        assert_eq!(response, "{\"result\":\"OK\"}");
+        assert_eq!(chosen, "清亮", "组内选项应可直接写绑定值");
+    }
+
     /// STATE 给单选组父编号发 current 参数：不必知道成员编号也能切换整组选中项。
     /// STATE `current` on a radio-group parent switches the selection.
     #[test]
@@ -576,9 +620,9 @@ mod tests {
             let mut done = false;
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
                 for option in ["甲", "乙", "丙"] {
-                    let update = crate::ui::DMIRadio::new(selected == option, option)
-                        .group("case_parent_radio")
-                        .show(ui);
+                    let update =
+                        crate::ui::DMIRadio::in_group("case_parent_radio", &mut selected, option)
+                            .show(ui);
                     if update.clicked {
                         selected = option.to_owned();
                     }
@@ -614,9 +658,9 @@ mod tests {
         for _frame in 0..3 {
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
                 for option in ["甲", "乙", "丙"] {
-                    let update = crate::ui::DMIRadio::new(selected == option, option)
-                        .group("case_parent_radio")
-                        .show(ui);
+                    let update =
+                        crate::ui::DMIRadio::in_group("case_parent_radio", &mut selected, option)
+                            .show(ui);
                     if update.clicked {
                         selected = option.to_owned();
                     }

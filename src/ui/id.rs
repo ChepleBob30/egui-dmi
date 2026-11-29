@@ -1,7 +1,6 @@
 //! 组件编号注册表：分配编号、记录位置、支持查询，重复登记不重复写入。
 //! Id registry: assigns ids, records widget locations, supports queries.
 
-use crate::ui::UIEntry;
 use egui::Id;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -97,11 +96,6 @@ impl std::fmt::Display for DMIId {
 }
 
 // ============================================================================
-/// 根组件上级功能名占位，表示没有上级、直接可见。
-/// Placeholder parent-function name meaning "no parent, directly visible".
-pub const ROOT_FUNCTION: &str = "Direct";
-
-// ============================================================================
 // 组件类型与条目 Kinds and records
 // ============================================================================
 
@@ -140,44 +134,33 @@ impl DMIWidgetKind {
     }
 }
 
-/// 注册表条目：(id, 类型, (上级id, 触及方式), 名称, 功能映射)。
-/// Registry record: id, kind, (parent, reach-entry), name, capability map.
+/// 注册表条目：(编号, 类型, 上级编号, 名称)。
+/// Registry record: id, kind, parent id, name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DMIRecord {
     /// 本组件 DMI 编号。 / This component's DMI id.
     pub id: DMIId,
     /// 组件类型。 / Component kind.
     pub kind: DMIWidgetKind,
-    /// (上级编号, 触及本条目所执行的上级功能名)；根组件为 (0, "Direct")。
-    /// Parent id plus the parent-function name that reveals this entry.
-    pub parent: (DMIId, String),
+    /// 上级编号；系统编号 0 表示根组件，直接可见。
+    /// Parent id; system id zero marks a directly visible root record.
+    pub parent: DMIId,
     /// 组件名称（注册强制显式声明，无自动名）。 / Explicit name; no auto names.
     pub name: String,
-    /// 功能映射：功能名对应触及方式列表，以第一次登记写入的为准。
-    /// Capability map: name to realizing entries, stored at first declaration.
-    pub function: Vec<(String, Vec<UIEntry>)>,
 }
 
-/// 显示为文档五元组形式（功能映射内联）。
-/// Displays as the documented five-tuple with the capability map inlined.
+/// 显示为文档四元组形式。
+/// Displays as the documented four-tuple.
 impl std::fmt::Display for DMIRecord {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             formatter,
-            "({}, \"{}\", ({}, \"{}\"), \"{}\", [",
+            "({}, \"{}\", {}, \"{}\")",
             self.id,
             self.kind.as_str(),
-            self.parent.0,
-            self.parent.1,
+            self.parent,
             self.name
-        )?;
-        for (index, (capability, entries)) in self.function.iter().enumerate() {
-            if index > 0 {
-                write!(formatter, ", ")?;
-            }
-            write!(formatter, "(\"{}\", {:?})", capability, entries)?;
-        }
-        write!(formatter, "])")
+        )
     }
 }
 
@@ -221,19 +204,6 @@ impl Default for DMIRegistry {
     }
 }
 
-/// 严格校验功能映射：不能为空；每项功能名非空、触及列表非空、功能名不重复。
-/// Strict validation: the map must not be empty, and every capability entry
-/// must have a name and at least one touch method, without duplicate names.
-fn valid_function(function: &[(&str, &[UIEntry])]) -> bool {
-    if function.is_empty() {
-        return false;
-    }
-    let mut seen = std::collections::HashSet::new();
-    function.iter().all(|(name, entries)| {
-        !name.is_empty() && !entries.is_empty() && seen.insert(*name)
-    })
-}
-
 impl DMIRegistry {
     /// 登记或复用主编号；命中只刷新定位，绝不触碰条目列表。
     /// Register or reuse; hits only refresh locating, never the table.
@@ -242,11 +212,10 @@ impl DMIRegistry {
         egui_id: Id,
         kind: DMIWidgetKind,
         name: &str,
-        function: &[(&str, &[UIEntry])],
     ) -> DMIId {
-        // 名称为空或功能映射不合法时拒绝登记，直接返回 SYSTEM。
-        // Missing name or invalid function map means the registration is refused.
-        if name.is_empty() || !valid_function(function) {
+        // 名称为空时拒绝登记，直接返回系统编号。
+        // An empty name refuses registration; the system id comes back.
+        if name.is_empty() {
             return DMIId::SYSTEM;
         }
         if let Some(existing) = self.reused.get(name) {
@@ -259,19 +228,15 @@ impl DMIRegistry {
         self.push_record(DMIRecord {
             id: new_id,
             kind,
-            parent: (DMIId::SYSTEM, ROOT_FUNCTION.to_owned()),
+            parent: DMIId::SYSTEM,
             name: name.to_owned(),
-            function: function
-                .iter()
-                .map(|(cap_name, entries)| (cap_name.to_string(), entries.to_vec()))
-                .collect(),
         });
         self.reused.insert(name.to_owned(), new_id);
         self.located.insert(new_id, egui_id);
         new_id
     }
 
-    /// 在父号下按出现顺序分配小数子号，名称键复用不重号。
+    /// 在父编号下按出现顺序分配小数子编号，名称键复用不重号。
     /// Allocates dotted child ids under a parent; name key prevents repeats.
     fn allocate_child(
         &mut self,
@@ -279,13 +244,10 @@ impl DMIRegistry {
         kind: DMIWidgetKind,
         name: &str,
         parent: DMIId,
-        parent_function: &str,
-        function: &[(&str, &[UIEntry])],
     ) -> DMIId {
-        // 子项同样受严格声明制约束；上级功能名为空或父号未登记均拒绝。
-        // Children share the strict checks; an empty parent-function name or
-        // an unknown parent is refused.
-        if name.is_empty() || parent_function.is_empty() || !valid_function(function) {
+        // 名称为空或父编号尚未登记时拒绝子项登记。
+        // Empty name or an unregistered parent refuses the child record.
+        if name.is_empty() {
             return DMIId::SYSTEM;
         }
         if !self.records.iter().any(|record| record.id == parent) {
@@ -306,12 +268,8 @@ impl DMIRegistry {
         self.push_record(DMIRecord {
             id: new_id,
             kind,
-            parent: (parent, parent_function.to_owned()),
+            parent,
             name: name.to_owned(),
-            function: function
-                .iter()
-                .map(|(cap_name, entries)| (cap_name.to_string(), entries.to_vec()))
-                .collect(),
         });
         self.reused.insert(name.to_owned(), new_id);
         self.located.insert(new_id, egui_id);
@@ -340,32 +298,21 @@ fn with_registry<R>(action: impl FnOnce(&mut DMIRegistry) -> R) -> R {
     action(&mut guard)
 }
 
-/// 登记根组件：名称与功能映射缺一即拒绝（返回 SYSTEM，不写入条目）。
-/// Registers a root widget; missing name or function map is refused outright.
-pub fn allocate(
-    egui_id: Id,
-    kind: DMIWidgetKind,
-    name: &str,
-    function: &[(&str, &[UIEntry])],
-) -> DMIId {
-    with_registry(|registry| registry.allocate(egui_id, kind, name, function))
+/// 登记根组件：名称为空即拒绝（返回 SYSTEM，不写入条目）。
+/// Registers a root widget; an empty name is refused outright.
+pub fn allocate(egui_id: Id, kind: DMIWidgetKind, name: &str) -> DMIId {
+    with_registry(|registry| registry.allocate(egui_id, kind, name))
 }
 
-/// 登记子组件：parent_function 是触及本条目所执行的上级功能名；
-/// 父编号必须已在注册表中，否则拒绝。
-/// Registers a child by the parent-function name that reveals it; the parent
-/// id must already exist in the registry.
+/// 登记子组件：父编号必须已在注册表中，否则拒绝。
+/// Registers a child; the parent id must already exist in the registry.
 pub fn allocate_child(
     egui_id: Id,
     kind: DMIWidgetKind,
     name: &str,
     parent: DMIId,
-    parent_function: &str,
-    function: &[(&str, &[UIEntry])],
 ) -> DMIId {
-    with_registry(|registry| {
-        registry.allocate_child(egui_id, kind, name, parent, parent_function, function)
-    })
+    with_registry(|registry| registry.allocate_child(egui_id, kind, name, parent))
 }
 
 /// 按名称查询已登记的编号，供组件在绘制开始时定位自己的编号。
@@ -414,14 +361,6 @@ mod tests {
         LOCK.get_or_init(|| Mutex::new(()))
     }
 
-    /// 测试通用功能声明。 / Shared single-capability declaration for tests.
-    const CAP: [(&str, &[UIEntry]); 1] = [("press", &[UIEntry::LeftClick])];
-    /// 双功能声明，用于往返与显示断言。 / Two-capability map for roundtrip checks.
-    const TWO_CAPS: [(&str, &[UIEntry]); 2] = [
-        ("save", &[UIEntry::LeftClick]),
-        ("hover", &[UIEntry::Hover]),
-    ];
-
     /// 同一 egui 身份不同名称得到两个编号；名称相同永远复用。
     /// Different names get ids; same name reuses even with drifting egui id.
     #[test]
@@ -430,29 +369,17 @@ mod tests {
             Id::NULL.with("drift_a"),
             DMIWidgetKind::Button,
             "case_drift_button",
-            &CAP,
         );
         let drifted = allocate(
             Id::NULL.with("drift_b"),
             DMIWidgetKind::Button,
             "case_drift_button",
-            &CAP,
         );
         assert_eq!(first, drifted, "同名必须复用，不重复写入条目");
         assert!(!first.is_system());
         let shared_egui_id = Id::NULL.with("drift_shared");
-        let red = allocate(
-            shared_egui_id,
-            DMIWidgetKind::Button,
-            "case_names_red",
-            &CAP,
-        );
-        let blue = allocate(
-            shared_egui_id,
-            DMIWidgetKind::Button,
-            "case_names_blue",
-            &CAP,
-        );
+        let red = allocate(shared_egui_id, DMIWidgetKind::Button, "case_names_red");
+        let blue = allocate(shared_egui_id, DMIWidgetKind::Button, "case_names_blue");
         assert_ne!(red, blue, "命名不同必须额外分配");
         assert_eq!(locate(blue), Some(shared_egui_id));
     }
@@ -469,7 +396,6 @@ mod tests {
                 Id::NULL.with(("grow_probe", round)),
                 DMIWidgetKind::Checkbox,
                 "case_grow_probe",
-                &CAP,
             );
         }
         let hits = list_id()
@@ -479,39 +405,32 @@ mod tests {
         assert_eq!(hits, 1, "同名重复登记不得重复写入条目");
     }
 
-    /// 子项编号形如 父号.1/父号.2，parent 元组带触及方式。
-    /// Children get dotted ids with the reach entry stored in parent tuple.
+    /// 子项编号形如父编号.1、父编号.2，parent 指向上级条目。
+    /// Children get dotted ids pointing at the parent record.
     #[test]
     fn child_ids_follow_parent() {
         let parent = allocate(
             Id::NULL.with("case_parent"),
             DMIWidgetKind::Select,
             "case_theme_selector",
-            &CAP,
         );
         let light = allocate_child(
             Id::NULL.with("case_option_light"),
             DMIWidgetKind::Select,
             "case_theme_selector_light",
             parent,
-            "expand",
-            &CAP,
         );
         let dark = allocate_child(
             Id::NULL.with("case_option_dark"),
             DMIWidgetKind::Select,
             "case_theme_selector_dark",
             parent,
-            "expand",
-            &CAP,
         );
         let light_again = allocate_child(
-            Id::NULL.with("case_option_light"),
+            Id::NULL.with("case_option_light_moved"),
             DMIWidgetKind::Select,
             "case_theme_selector_light",
             parent,
-            "expand",
-            &CAP,
         );
         assert_eq!(light, light_again, "子项按名称复用");
         assert_eq!(light, parent.child(1).unwrap());
@@ -521,12 +440,12 @@ mod tests {
             .iter()
             .find(|record| record.id == dark)
             .expect("子项条目存在");
-        assert_eq!(child_record.parent, (parent, "expand".to_owned()));
+        assert_eq!(child_record.parent, parent);
         assert_eq!(child_record.name, "case_theme_selector_dark");
     }
 
-    /// 严格校验矩阵：六种非法声明一律拒绝，表与版本不动。
-    /// Strict rejection: six invalid declarations refused without growth.
+    /// 拒绝矩阵：空名称与不存在的父编号均不写入条目。
+    /// Rejections: empty names and unknown parents register nothing.
     #[test]
     fn strict_rejection_matrix() {
         let _guard = test_mutex()
@@ -542,40 +461,7 @@ mod tests {
         };
         let before = rejected_count();
         assert!(
-            allocate(
-                Id::NULL.with("rej_empty_name"),
-                DMIWidgetKind::Button,
-                "",
-                &CAP
-            )
-            .is_system()
-        );
-        assert!(
-            allocate(
-                Id::NULL.with("rej_empty_entries"),
-                DMIWidgetKind::Button,
-                "case_rej_entries",
-                &[("go", &[] as &[UIEntry])]
-            )
-            .is_system()
-        );
-        assert!(
-            allocate(
-                Id::NULL.with("rej_empty_cap_name"),
-                DMIWidgetKind::Button,
-                "case_rej_cap_name",
-                &[("", &[UIEntry::LeftClick])]
-            )
-            .is_system()
-        );
-        assert!(
-            allocate(
-                Id::NULL.with("rej_dup_cap"),
-                DMIWidgetKind::Button,
-                "case_rej_dup",
-                &[("go", &[UIEntry::LeftClick]), ("go", &[UIEntry::Hover])]
-            )
-            .is_system()
+            allocate(Id::NULL.with("rej_empty_name"), DMIWidgetKind::Button, "").is_system()
         );
         assert!(
             allocate_child(
@@ -583,33 +469,29 @@ mod tests {
                 DMIWidgetKind::Select,
                 "case_rej_orphan",
                 DMIId::new(999_999),
-                "expand",
-                &CAP
+            )
+            .is_system()
+        );
+        assert!(
+            allocate_child(
+                Id::NULL.with("rej_empty_child"),
+                DMIWidgetKind::Select,
+                "",
+                DMIId::new(1),
             )
             .is_system()
         );
         assert_eq!(rejected_count(), before, "被拒绝的登记不得写入条目");
-        // 空功能映射同样被拒绝：登记要求名称与功能映射同时提供。
-        // An empty function map is refused too: both name and map required.
-        let bare = allocate(
-            Id::NULL.with("rej_empty_map"),
-            DMIWidgetKind::Button,
-            "case_rej_empty_map",
-            &[],
-        );
-        assert!(bare.is_system(), "空功能映射的登记应被拒绝");
-        assert_eq!(rejected_count(), before, "空映射拒绝不得写入条目");
     }
 
-    /// 写入的功能映射与声明逐项相等，显示格式包含功能表。
-    /// Capability map roundtrip with the inlined display form.
+    /// 条目往返与显示：四元组格式，根条目上级为系统编号。
+    /// Record roundtrip and display: four-tuple, roots point at system id.
     #[test]
-    fn function_roundtrip_and_display() {
+    fn record_roundtrip_and_display() {
         let probe_id = allocate(
-            Id::NULL.with("cap_roundtrip"),
+            Id::NULL.with("rec_roundtrip"),
             DMIWidgetKind::Button,
-            "case_cap_roundtrip",
-            &TWO_CAPS,
+            "case_rec_roundtrip",
         );
         let records = list_id();
         let record = records
@@ -617,12 +499,13 @@ mod tests {
             .find(|record| record.id == probe_id)
             .unwrap()
             .clone();
-        assert_eq!(record.function.len(), 2);
-        assert_eq!(record.function[0].0, "save");
-        assert_eq!(record.function[1].1, vec![UIEntry::Hover]);
-        assert_eq!(record.parent, (DMIId::SYSTEM, ROOT_FUNCTION.to_owned()));
+        assert_eq!(record.parent, DMIId::SYSTEM, "根条目上级是系统编号");
+        assert_eq!(record.name, "case_rec_roundtrip");
         let text = record.to_string();
-        assert!(text.contains(r#"("save", [LeftClick])"#), "{text}");
+        assert!(
+            text.contains(r#""button""#) && text.starts_with(&format!("({},", probe_id)),
+            "{text}"
+        );
     }
 
     /// 多级构造与显示：1.2.3 形态与各访问器边界。
@@ -649,39 +532,30 @@ mod tests {
             Id::NULL.with("chain_root"),
             DMIWidgetKind::Select,
             "case_chain_root",
-            &CAP,
         );
         let child = allocate_child(
             Id::NULL.with("chain_group"),
             DMIWidgetKind::Select,
             "case_chain_root_group",
             parent,
-            "expand",
-            &CAP,
         );
         let first = allocate_child(
             Id::NULL.with("chain_item_a"),
             DMIWidgetKind::Select,
             "case_chain_root_group_a",
             child,
-            "expand",
-            &CAP,
         );
         let second = allocate_child(
             Id::NULL.with("chain_item_b"),
             DMIWidgetKind::Select,
             "case_chain_root_group_b",
             child,
-            "expand",
-            &CAP,
         );
         let first_again = allocate_child(
             Id::NULL.with("chain_item_a_moved"),
             DMIWidgetKind::Select,
             "case_chain_root_group_a",
             child,
-            "expand",
-            &CAP,
         );
         assert_eq!(child, parent.child(1).unwrap());
         assert_eq!(first, child.child(1).unwrap(), "孙号 = 1.1.1");
@@ -689,11 +563,7 @@ mod tests {
         assert_eq!(first, first_again, "子项按名称复用，与位置变化无关");
         let records = list_id();
         let first_record = records.iter().find(|record| record.id == first).unwrap();
-        assert_eq!(
-            first_record.parent,
-            (child, "expand".to_owned()),
-            "孙项 parent 指向子"
-        );
+        assert_eq!(first_record.parent, child, "孙项 parent 指向子条目");
         let chain_count = records
             .iter()
             .filter(|record| record.name.starts_with("case_chain_root"))
@@ -724,7 +594,6 @@ mod tests {
             Id::NULL.with("deep_dbg_root"),
             DMIWidgetKind::Select,
             "case_deep_dbg_root",
-            &CAP,
         );
         for level in 1..=DMI_MAX_DEPTH {
             let name = format!("case_deep_dbg_level_{level}");
@@ -733,8 +602,6 @@ mod tests {
                 DMIWidgetKind::Select,
                 &name,
                 deep,
-                "expand",
-                &CAP,
             );
         }
         allocate_child(
@@ -742,8 +609,6 @@ mod tests {
             DMIWidgetKind::Select,
             "case_deep_dbg_overflow",
             deep,
-            "expand",
-            &CAP,
         );
     }
 
@@ -756,7 +621,6 @@ mod tests {
             Id::NULL.with("deep_root"),
             DMIWidgetKind::Select,
             "case_deep_root",
-            &CAP,
         );
         for level in 1..=DMI_MAX_DEPTH {
             let name = format!("case_deep_level_{level}");
@@ -765,8 +629,6 @@ mod tests {
                 DMIWidgetKind::Select,
                 &name,
                 deep,
-                "expand",
-                &CAP,
             );
         }
         let before = list_id()
@@ -778,8 +640,6 @@ mod tests {
             DMIWidgetKind::Select,
             "case_deep_overflow",
             deep,
-            "expand",
-            &CAP,
         );
         assert!(rejected.is_system(), "超限子号必须被拒绝");
         let after = list_id()
@@ -815,9 +675,9 @@ mod tests {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let name = "case_revision_probe";
         let start = registry_revision();
-        let first = allocate(Id::NULL.with("rev_a"), DMIWidgetKind::Slider, name, &CAP);
+        let first = allocate(Id::NULL.with("rev_a"), DMIWidgetKind::Slider, name);
         assert!(registry_revision() > start, "新增条目必须递增版本");
-        let reused = allocate(Id::NULL.with("rev_b"), DMIWidgetKind::Slider, name, &CAP);
+        let reused = allocate(Id::NULL.with("rev_b"), DMIWidgetKind::Slider, name);
         assert_eq!(first, reused);
         let hits = list_id()
             .iter()

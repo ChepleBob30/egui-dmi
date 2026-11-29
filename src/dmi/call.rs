@@ -292,6 +292,7 @@ pub fn call_dmi(command: &str) -> String {
 fn respond(parsed: &DMICommand) -> String {
     match parsed.interface.as_str() {
         "greet" => interface::greet(parsed),
+        "list_widgets" => interface::list_widgets(parsed),
         "check_widget_status" => {
             if parsed.request_type == DMIRequestType::Access {
                 // 同步入口无法跨帧推进会话，明确拒绝。

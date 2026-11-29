@@ -1,11 +1,10 @@
-//! Access 会话：沿功能链投递虚拟动作，跨帧模拟人类操作触及目标组件。
-//! Access sessions: post virtual actions along the capability chain, per frame.
+//! Access 会话：沿上级编号链逐层左键点击，跨帧模拟人类操作触及目标。
+//! Access sessions: click each ancestor in turn until the target appears.
 
 use crate::dmi::call::{
     DMICommand, DMIComplexity, TARGET_ID_INVALID, fail_response, fail_response_dynamic,
 };
 use crate::dmi::observe;
-use crate::ui::UIEntry;
 use crate::ui::id::{self, DMIId};
 use egui::{Context, Id};
 use std::collections::HashMap;
@@ -20,56 +19,17 @@ const ACCESS_SETTLE_FRAMES: u32 = 2;
 /// Frames after the final touch, so the reply reads the click frame.
 const ACCESS_FINAL_SETTLE_FRAMES: u32 = 1;
 
-/// 一次虚拟动作，对应一种 `UIEntry` 触及方式。
-/// One virtual action, mirroring one touch method.
+/// 一次虚拟动作：Access 一律使用左键点击。
+/// Virtual action: Access always touches with the left button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DMIAction {
     /// 左键点击。 / Primary click.
     Click,
-    /// 右键点击。 / Secondary click.
-    RightClick,
-    /// 中键点击。 / Middle click.
-    MiddleClick,
-    /// 双击。 / Double click.
-    DoubleClick,
-    /// 悬停。 / Hover.
-    Hover,
-    /// 请求键盘焦点。 / Request keyboard focus.
-    Focus,
 }
 
-/// 把触及方式翻译成虚拟动作；拖拽与按键本阶段不支持，返回 None。
-/// Maps a touch method to an action; drag and key press are unsupported.
-fn entry_to_action(entry: UIEntry) -> Option<DMIAction> {
-    match entry {
-        UIEntry::LeftClick => Some(DMIAction::Click),
-        UIEntry::RightClick => Some(DMIAction::RightClick),
-        UIEntry::CenterClick => Some(DMIAction::MiddleClick),
-        UIEntry::DoubleClick => Some(DMIAction::DoubleClick),
-        UIEntry::Hover => Some(DMIAction::Hover),
-        UIEntry::Focus => Some(DMIAction::Focus),
-        UIEntry::Drag | UIEntry::PressKey(_) => None,
-    }
-}
-
-/// 动作列表中是否包含点击类动作。 / Whether any click-like action is present.
+/// 动作列表中是否包含点击动作。 / Whether a click action is present.
 pub fn clicked_by_actions(actions: &[DMIAction]) -> bool {
-    actions.iter().any(|action| {
-        matches!(
-            action,
-            DMIAction::Click | DMIAction::RightClick | DMIAction::MiddleClick | DMIAction::DoubleClick
-        )
-    })
-}
-
-/// 动作列表中是否包含悬停动作。 / Whether a hover action is present.
-pub fn hovered_by_actions(actions: &[DMIAction]) -> bool {
-    actions.contains(&DMIAction::Hover)
-}
-
-/// 动作列表中是否包含焦点请求。 / Whether a focus request is present.
-pub fn focus_by_actions(actions: &[DMIAction]) -> bool {
-    actions.contains(&DMIAction::Focus)
+    actions.contains(&DMIAction::Click)
 }
 
 /// 动作队列：egui 身份到待消费动作列表。 / Action queue keyed by egui id.
@@ -127,16 +87,6 @@ fn build_path(target: DMIId) -> Vec<DMIId> {
     path
 }
 
-/// 功能缺失的应答文案（建议中带具体编号）。 / FUNCTION_NOT_FOUND response text.
-fn function_not_found(target: DMIId, complexity: DMIComplexity) -> String {
-    fail_response_dynamic(
-        "Function not found.".to_owned(),
-        "FUNCTION_NOT_FOUND",
-        format!("Rewrite the function of widget {}.", target),
-        complexity,
-    )
-}
-
 /// 操作过程失败的应答文案（描述中带具体编号）。 / ACTION_FAILED response text.
 fn action_failed(target: DMIId, complexity: DMIComplexity) -> String {
     fail_response_dynamic(
@@ -152,31 +102,12 @@ fn action_failed(target: DMIId, complexity: DMIComplexity) -> String {
 fn validate(command: &DMICommand) -> Option<String> {
     let records = id::list_id();
     let path = build_path(command.target_id);
-    let root_exists = records.iter().any(|record| record.id == path[0]);
-    if !root_exists {
-        return Some(fail_response(&TARGET_ID_INVALID, command.complexity));
+    // 只要求根编号已登记；链上其余环节在推进过程中逐帧核对。
+    // Only the root must be registered; the rest settles frame by frame.
+    if records.iter().any(|record| record.id == path[0]) {
+        return None;
     }
-    // 功能映射非空由登记内核保证，这里只解析路径：
-    // 已登记的链上环节，上级功能名必须能在上级功能映射里解析到。
-    // Non-empty maps are guaranteed at registration; only resolve the chain.
-    for index in 1..path.len() {
-        let Some(child) = records.iter().find(|record| record.id == path[index]) else {
-            continue;
-        };
-        let Some(parent) = records.iter().find(|record| record.id == path[index - 1]) else {
-            continue;
-        };
-        if !parent.function.iter().any(|(name, _)| *name == child.parent.1) {
-            return Some(function_not_found(child.id, command.complexity));
-        }
-    }
-    // 目标已登记时：其首个功能的首个触及方式必须受支持。
-    if let Some(target) = records.iter().find(|record| record.id == command.target_id)
-        && entry_to_action(target.function[0].1[0]).is_none()
-    {
-        return Some(action_failed(target.id, command.complexity));
-    }
-    None
+    Some(fail_response(&TARGET_ID_INVALID, command.complexity))
 }
 
 /// 启动 Access 会话。校验失败时：有回执通道就直接送回错误，
@@ -214,33 +145,6 @@ pub fn start_access(command: &DMICommand, reply: Option<Sender<String>>) -> Opti
 fn node_present(target: DMIId) -> bool {
     id::locate(target).is_some()
         && observe::snapshot_of(target).is_some_and(|snapshot| snapshot.visible)
-}
-
-/// 解析揭示某子节点应在父组件上执行的动作。
-/// Resolves which action on the parent reveals the child node.
-fn reveal_action(
-    records: &[id::DMIRecord],
-    parent: DMIId,
-    child: DMIId,
-    complexity: DMIComplexity,
-) -> Result<DMIAction, String> {
-    let child_record = records.iter().find(|record| record.id == child);
-    let Some(child_record) = child_record else {
-        // 子节点尚未登记：默认点击父组件揭示（下拉展开等场景）。
-        // Unregistered child: a plain click on the parent reveals it.
-        return Ok(DMIAction::Click);
-    };
-    let parent_record = records.iter().find(|record| record.id == parent);
-    let Some(entry_list) = parent_record
-        .and_then(|record| record.function.iter().find(|(name, _)| *name == child_record.parent.1))
-        .map(|(_, entries)| entries)
-    else {
-        return Err(function_not_found(child, complexity));
-    };
-    entry_list
-        .first()
-        .and_then(|entry| entry_to_action(*entry))
-        .ok_or_else(|| action_failed(child, complexity))
 }
 
 /// 每帧绘制结束时推进全部会话。
@@ -281,7 +185,6 @@ fn advance_one(session: &mut AccessSession) -> StepOutcome {
         }
         return StepOutcome::Continue;
     }
-    let records = id::list_id();
     // 找到第一个尚未出现的节点，需要在其父组件上执行揭示动作。
     // Find the first missing node; reveal it by acting on its parent.
     let mut reveal_index: Option<usize> = None;
@@ -292,37 +195,25 @@ fn advance_one(session: &mut AccessSession) -> StepOutcome {
         }
     }
     let mut final_step = false;
-    let (actor_id, action) = match reveal_index {
-        Some(node_index) => {
-            let parent = session.path[node_index - 1];
-            match reveal_action(&records, parent, session.path[node_index], complexity) {
-                Ok(action) => (parent, action),
-                Err(error) => return StepOutcome::Finish(error),
-            }
-        }
+    // 触及方式统一为左键点击（蓝图第 1 节决定 1）。
+    // The touch method is always the left click.
+    let actor_id = match reveal_index {
+        Some(node_index) => session.path[node_index - 1],
         None => {
-            // 全链就绪：对目标执行其功能表首个动作（最终触及）。
-            // All nodes ready: post the final touch on the target itself.
+            // 全链就绪：对目标本身做最终触及。
+            // All nodes ready: give the target the final touch.
             let target = *session.path.last().unwrap_or(&session.path[0]);
             if session.touched {
                 return StepOutcome::Finish(crate::dmi::interface::status_response(
                     &session.command,
                 ));
             }
-            let Some(target_record) = records.iter().find(|record| record.id == target) else {
-                return StepOutcome::Finish(function_not_found(target, complexity));
-            };
-            // 登记内核保证功能映射非空，直接取首个功能的首个触及方式。
-            // Registration guarantees a non-empty map; take the first entry.
-            let (_, entries) = &target_record.function[0];
-            let Some(action) = entries.first().and_then(|entry| entry_to_action(*entry)) else {
-                return StepOutcome::Finish(action_failed(target, complexity));
-            };
             session.touched = true;
             final_step = true;
-            (target, action)
+            target
         }
     };
+    let action = DMIAction::Click;
     // 操作对象必须本帧在场，否则计入重试预算。
     // The actor must be present this frame, otherwise retry.
     let Some(egui_id) = id::locate(actor_id) else {
@@ -360,12 +251,12 @@ mod tests {
         let probe_id = Id::NULL.with("queue_probe");
         assert!(take_actions(probe_id).is_empty());
         post_action(probe_id, DMIAction::Click);
-        post_action(probe_id, DMIAction::Hover);
+        post_action(probe_id, DMIAction::Click);
         let actions = take_actions(probe_id);
-        assert_eq!(actions, vec![DMIAction::Click, DMIAction::Hover]);
+        assert_eq!(actions, vec![DMIAction::Click, DMIAction::Click]);
         assert!(take_actions(probe_id).is_empty());
-        assert!(clicked_by_actions(&[DMIAction::DoubleClick]));
-        assert!(!clicked_by_actions(&[DMIAction::Hover]));
+        assert!(clicked_by_actions(&[DMIAction::Click]));
+        assert!(!clicked_by_actions(&[]));
     }
 
     /// 路径构造：5.1.2 展开为 5、5.1、5.1.2 三段。
@@ -441,8 +332,8 @@ mod tests {
         );
     }
 
-    /// 校验拒绝：根编号不存在、目标功能表为空、功能含不支持的触及方式。
-    /// Validation rejects unknown roots, empty maps, unsupported methods.
+    /// 校验拒绝：根编号不存在直接报错；空名称登记同样被拒。
+    /// Validation rejects unknown roots; empty names never register.
     #[test]
     fn validate_rejects_bad_requests() {
         let command = DMICommand {
@@ -458,25 +349,8 @@ mod tests {
         let rejected = id::allocate(
             Id::NULL.with("acc_empty"),
             id::DMIWidgetKind::Button,
-            "case_acc_empty_function",
-            &[],
+            "",
         );
-        assert!(rejected.is_system(), "空功能映射的登记应被直接拒绝");
-
-        let unsupported = id::allocate(
-            Id::NULL.with("acc_press"),
-            id::DMIWidgetKind::Button,
-            "case_acc_press",
-            &[("type", &[UIEntry::PressKey(egui::Key::Space)])],
-        );
-        let command = DMICommand {
-            request_type: DMIRequestType::Access,
-            interface: "check_widget_status".to_owned(),
-            target_id: unsupported,
-            complexity: DMIComplexity::Standard,
-            arguments: serde_json::Map::new(),
-        };
-        let error = start_access(&command, None).expect("不支持的触及方式应报错");
-        assert!(error.contains("ACTION_FAILED"), "{error}");
+        assert!(rejected.is_system(), "空名称的登记应被直接拒绝");
     }
 }

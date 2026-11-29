@@ -12,4 +12,4 @@ egui = "0.37.0"
 serde_json = { version = "1", features = ["preserve_order"] }
 
 [workspace]
-members = ["demo/dmi_gallery"]
+members = ["demo/dmi_gallery", "demo/dmi_matrix"]

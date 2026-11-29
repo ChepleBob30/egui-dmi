@@ -56,7 +56,6 @@ pub fn merge_into(
     target: DMIId,
     basics: &mut DMIBasics,
     flags: &mut DMIFlags,
-    rect: &mut (f32, f32, f32, f32),
     visible: &mut bool,
 ) {
     if let Some(text) = string_override(target, "widget_text") {
@@ -67,8 +66,6 @@ pub fn merge_into(
     }
     for (name, slot) in [
         ("enabled", &mut flags.enabled),
-        ("hovered", &mut flags.hovered),
-        ("pressed", &mut flags.pressed),
         ("focused", &mut flags.focused),
         ("changed", &mut flags.changed),
         ("visible", visible),
@@ -76,9 +73,5 @@ pub fn merge_into(
         if let Some(value) = bool_override(target, name) {
             *slot = value;
         }
-    }
-    if let Some(Value::Object(boxed)) = get_override(target, "rect") {
-        let read = |key: &str| boxed.get(key).and_then(Value::as_f64).unwrap_or(0.0) as f32;
-        *rect = (read("x"), read("y"), read("w"), read("h"));
     }
 }

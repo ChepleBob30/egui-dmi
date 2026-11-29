@@ -14,13 +14,13 @@ egui-dmi/
 │                                  #   工作区包含 demo 示例，依赖 egui 0.37 与 serde_json。
 ├── src/
 │   ├── lib.rs                     # 项目简介，以及各顶层模块的挂载位置。
-│   ├── ui.rs                      # 界面层的总入口：定义 UIEntry（组件的触及方式枚举），
-│   │                              #   并对外导出 design、widgets、id 三个子模块的公共接口。
+│   ├── ui.rs                      # 界面层的总入口：
+│   │                              #   对外导出 design、widgets、id 三个子模块的公共接口。
 │   ├── ui/
 │   │   ├── id.rs                  # 组件编号注册表：
 │   │   │                          #   DMIId 编号（主号加小数路径，最多 4 层，0 号留给系统）；
 │   │   │                          #   以名称为唯一身份键的复用表；
-│   │   │                          #   DMIRecord 条目（含上级编号与上级功能名、功能映射）；
+│   │   │                          #   DMIRecord 条目（编号、类型、上级编号、名称四部分）；
 │   │   │                          #   list_id() 返回全部条目的只读副本。
 │   │   ├── design.rs              # 设计参数定义（单文件）：
 │   │   │                          #   ColorLanguages 深色与浅色两套调色板，
@@ -32,7 +32,9 @@ egui-dmi/
 │   │                              #   组件通过 dmi_name 方法声明注册名称，未声明名称的组件不注册；
 │   │                              #   show() 结束时把组件当前状态写入 dmi/observe.rs 的记录表；
 │   │                              #   show() 中消费虚拟动作，虚拟点击与真实点击同等生效；
-│   │                              #   show() 中消费 State 请求：校验后写绑定或覆盖表，
+│   │                              #   show() 中消费 State 请求：按每个组件自己的受理表校验
+│   │                              #     （表外参数一律 ARGUMENT_NOT_FOUND），
+│   │                              #     校验通过后写绑定值或覆盖表；
 │   │                              #   clicked/changed 参数按一次性触发处理；
 │   │                              #   DMIUpdate 是纯数据返回值 {id, clicked, changed}，
 │   │                              #     egui 的 Response 不会传出 show()；
@@ -40,8 +42,10 @@ egui-dmi/
 │   │                              #   DMISelect 支持选项独立编号与分组下拉（三层编号）；
 │   │                              #     子项与组头在每帧绘制开始时登记，未绘制项的状态记录
 │   │                              #     标记为不可见，收起状态下也能查询与修改；
-│   │                              #   DMIRadio 支持编入单选组（统一父编号加小数子编号）；
-│   │                              #     父编号聚合整组状态，接受 current 参数切换整组选中项；
+│   │                              #   DMIRadio 支持编入单选组（in_group 组绑定，
+│   │                              #     统一父编号加小数子编号）；
+│   │                              #     父编号聚合整组状态，current 直接写组绑定值；
+│   │                              #     成员的点选通过 clicked 触发完成；
 │   │                              #   DMILabel、DMITextInput、DMICheckbox、DMISlider。
 │   ├── dmi.rs                     # DMI 层的总入口：声明各子模块，并对外导出公共接口。
 │   └── dmi/
@@ -50,28 +54,34 @@ egui-dmi/
 │       │                          #   按 simple、standard、complex 三个详细等级构造应答；
 │       │                          #   公开入口 call_dmi 函数（接收完整 JSON 命令字符串，
 │       │                          #     按 interface 字段转发给对应的接口实现函数）。
-│       ├── interface.rs           # 各接口的具体实现：greet（自检问候）与
-│       │                          #   check_widget_status（读取组件当前状态）。
+│       ├── interface.rs           # 各接口的具体实现：greet（自检问候）、
+│       │                          #   list_widgets（枚举注册表全部条目，供测试脚本发现编号）
+│       │                          #   与 check_widget_status（读取组件当前状态，
+│       │                          #   与 ACCESS 会话共用同一份应答组装函数）。
 │       ├── console.rs             # 运行时控制台：独立线程从终端读取一行一条的 JSON 命令，
 │       │                          #   界面在每帧绘制结束时执行 pump 完成命令并送回结果；
 │       │                          #   同一时间只处理一条命令；每条命令有专属的返回通道
 │       │                          #     （为它单独创建的 mpsc 发送端与接收端）；
 │       │                          #   超过 10 秒没有结果时返回 CONSOLE_TIMEOUT。
 │       ├── access.rs              # Access 跨帧会话：虚拟动作队列（post_action/take_actions）
-│       │                          #   与会话推进（start_access/step_sessions），按上级功能名与
-│       │                          #   功能映射逐层模拟操作，触及目标后返回状态应答。
-│       ├── state.rs               # State 请求处理：等待表、参数校验（名称、档位、类型）、
-│       │                          #   写入分派（绑定变量、覆盖表、一次性触发）与超时；
-│       │                          #   对应错误 ARGUMENT_NOT_FOUND、ARGUMENT_INVALID、STATE_DENIED。
-│       ├── widgets.rs             # 组件状态覆盖表：DMI 写入的上报参数（widget_text、selected、
-│       │                          #   enabled、hovered、pressed、focused、rect、visible），
+│       │                          #   与会话推进（start_access/step_sessions），
+│       │                          #   沿上级编号链从根到叶逐层左键点击，
+│       │                          #   触及目标后返回状态应答。
+│       ├── state.rs               # State 请求处理：等待表、按组件受理表的参数校验
+│       │                          #   （名称、档位、类型）、写入分派（绑定变量、覆盖表、
+│       │                          #   一次性触发）与超时；
+│       │                          #   对应错误 ARGUMENT_NOT_FOUND、ARGUMENT_INVALID、STATE_DENIED；
+│       │                          #   受理标准：写入必须产生真实效果（改变绘制、
+│       │                          #   改变交互判定、或让调用方逻辑执行一次）。
+│       ├── widgets.rs             # 组件状态覆盖表：DMI 写入的持续参数（widget_text、selected、
+│       │                          #   enabled、focused、visible），
 │       │                          #   组件绘制与状态记录都采用覆盖后的值。
 │       └── observe.rs             # 组件状态记录表：组件每帧绘制时把类型专属信息、
 │                                  #   交互状态、位置矩形和可见性写入此表；
 │                                  #   读取类接口 check_widget_status 从这里取数据；
 │                                  #   未注册组件（编号为 SYSTEM）的写入会被拒绝。
 ├── demo/
-│   └── dmi_gallery/               # 组件画廊示例程序（Cargo 工作区成员，
+│   ├── dmi_gallery/               # 组件画廊示例程序（Cargo 工作区成员，
 │                                  #   运行命令：cargo run -p dmi-gallery）。
 │       ├── Cargo.toml             # 示例程序依赖：eframe 0.37 和本库（按路径引用）。
 │       └── src/main.rs            # GalleryApp：七种组件的完整演示；编号注册表的实时面板；
@@ -79,7 +89,18 @@ egui-dmi/
 │                                  #   （三个下拉框选择接口、请求类型、详细等级，
 │                                  #     一个按钮执行调用并显示返回内容）；
 │                                  #   编号对照说明覆盖子项提前登记、不可见标记与整组切换；
-│                                  #   启动并接入运行时控制台（spawn 与每帧结束时 pump）。
+│   │                              #   启动并接入运行时控制台（spawn 与每帧结束时 pump）。
+│   └── dmi_matrix/                # 矩阵测试 demo（Cargo 工作区成员，
+│                                  #   运行命令：cargo run -p dmi-matrix）。
+│       ├── Cargo.toml             # 依赖与画廊一致：eframe 0.37 和本库（按路径引用）。
+│       ├── src/main.rs            # MatrixApp：不带说明文字的纯组件陈列，
+│       │                          #   覆盖单选组、子项编号、分组下拉的组头与孙项编号，
+│       │                          #   外加一个由调用方写入的效果观察点标签；
+│       │                          #   每帧自动重绘，跨帧请求不依赖鼠标键盘事件。
+│       └── drive.py               # 矩阵驱动脚本：经运行时控制台对全部编号 × 全部参数 ×
+│                                  #   三个详细等级执行 查询-修改-复查，
+│                                  #   按蓝图的受理表断言，第一条不匹配即停并打印诊断
+│                                  #   （运行：python3 demo/dmi_matrix/drive.py）。
 ├── docs/
 │   ├── design-system.md           # 设计参数与组件外观规范的说明文档。
 │   └── id-system.md               # 组件编号分配机制的说明文档（编号规则、复用逻辑、边界情况）。
@@ -94,6 +115,12 @@ egui-dmi/
 
 ## 变更记录说明
 
+- 2026-11-29：接口简化重构：删除 `UIEntry` 与 function 机制（登记只要求名称，
+  ACCESS 一律左键点击）；参数词汇表删除 `hovered`、`pressed`、`rect` 的写入口
+  与 `widget_function` 输出；子项与孙项不再显示 `selected`；单选组改为
+  `in_group` 组绑定，父编号 `current` 当帧直写；`enabled`、`visible` 等覆盖
+  补齐到绘制与交互；分组下拉的 `current` 修复为可命中组内选项；
+  新增 `list_widgets` 枚举接口与矩阵测试 demo `demo/dmi_matrix`。
 - 2026-11-29：修复下拉层级编号的三个问题（日志显示父编号、收起时子项不在清单、
   收起时 State 超时）：子项与组头改为每帧预先登记，未绘制项写入不可见状态记录；
   点选选项后 `DMIUpdate.id` 返回该选项的子编号；单选组父编号新增聚合状态记录并

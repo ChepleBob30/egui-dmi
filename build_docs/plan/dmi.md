@@ -198,7 +198,7 @@ State接口用于在不进行模拟操作的情况下修改组件状态。它的
 
 State可以修改的参数与Access/Observation接口能看到的参数相同。为防止错误修改一些复杂的参数，修改参数有`complexity`限制：
 ```json
-{ "request_type": "STATE", "interface": "change_widget_status", "target_id": 1, "complexity": "simple", "enabled": false }
+{ "request_type": "STATE", "interface": "change_widget_status", "target_id": 1, "complexity": "complex", "enabled": false }
 
 { "result": "FAILED", "reason": "Argument {arg} cannot be modified at this complexity.", "error_code": "STATE_DENIED", "suggestion": "Remove this argument or increase the  complexity level." }
 ```
