@@ -147,10 +147,26 @@ Access用于让智能体声明目标组件，底层的导航与基础点击操�
 { "result": "OK", "widget_name": "enable_quick_search", "widget_type": "button", "widget_text": "Enable quick search", "enabled": true, "widget_function": { "apply": "LeftClick" } }
 { "result": "FAILED", "reason": "Target id invalid.", "error_code": "TARGET_ID_INVALID" }
 
-{ "request_type": "OBSERVATION", "interface": "check_widget_status", "target_id": 1, "complexity": "standard" }
+{ "request_type": "OBSERVATION", "interface": "check_widget_status", "target_id": 1, "complexity": "complex" }
 
 { "result": "OK", "widget_name": "enable_quick_search", "widget_type": "button", "widget_text": "Enable quick search", "enabled": true, "widget_function": { "apply": "LeftClick" }, "rect": { "x": 120.0, "y": 500.0, "w": 200.0, "h": 24.0 },
 "visible": true }
 { "result": "FAILED", "reason": "Target id invalid.", "error_code": "TARGET_ID_INVALID", "suggestion": "Recheck your id list and call it properly." }
 ```
 此示例并不完全对应实际调用效果，仅供参考。
+
+### 3.2 Access接口实现
+
+Access接口与Observation功能上相似，但功能实现的路径不太一样。Access会模拟人类操作，从初始状态一路通过正确方式触及目标组件，并返回其状态。
+在这一过程中，大模型不需要自己读取屏幕模拟鼠标操作，只需描述需求即可。
+
+这里以Access类型的`check_widget_status`为例。绝大部分输入输出内容都与Observation类型的`check_widget_status`相似，但有一个例外：
+```json
+{ "request_type": "ACCESS", "interface": "check_widget_status", "target_id": 1, "complexity": "complex" }
+
+{ "result": "OK", "widget_name": "enable_quick_search", "widget_type": "button", "widget_text": "Enable quick search", "enabled": true, "widget_function": { "apply": "LeftClick" }, "rect": { "x": 120.0, "y": 500.0, "w": 200.0, "h": 24.0 },
+"visible": true }
+{ "result": "FAILED", "reason": "Failed to manipulate {id} widget.", "error_code": "MANIPULATION_FAILED", "suggestion": "Try again later and check whether 'target id' is filled in accurately." }
+{ "result": "FAILED", "reason": "Function not found.", "error_code": "FUNCTION_NOT_FOUND", "suggestion": "Rewrite the function of widget {id}." }
+```
+在无法正常操作界面和找不到触及方法时，该接口也会报错。调用接口时，DMI会根据每个组件留下的功能列表和触及方式进行逐个操作，直至触及目标组件。

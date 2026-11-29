@@ -20,7 +20,7 @@ egui-dmi/
 │   │   ├── id.rs                  # 组件编号注册表：
 │   │   │                          #   DMIId 编号（主号加小数路径，最多 4 层，0 号留给系统）；
 │   │   │                          #   以名称为唯一身份键的复用表；
-│   │   │                          #   DMIRecord 条目（含上级编号与触及方式、功能映射）；
+│   │   │                          #   DMIRecord 条目（含上级编号与上级功能名、功能映射）；
 │   │   │                          #   list_id() 返回全部条目的只读副本。
 │   │   ├── design.rs              # 设计参数定义（单文件）：
 │   │   │                          #   ColorLanguages 深色与浅色两套调色板，
@@ -70,6 +70,7 @@ egui-dmi/
 └── build_docs/
     ├── restricts.md               # 开发规范（命名、注释、任务流程等约束）。
     ├── structure.md               # 本文件：项目结构与各文件功能说明。
+    ├── interface.md               # DMI 接口错误列表：每个错误代码的描述、建议与触发条件。
     ├── plan/                      # 各功能的任务细则文档（如 ui_sort.md、dmi.md）。
     ├── blueprint/                 # 开工前撰写并经用户批准的实现蓝图。
     └── changelog/                 # 人类可读的改动日志，每个任务一个文件。
@@ -77,6 +78,12 @@ egui-dmi/
 
 ## 变更记录说明
 
+- 2026-11-29：`DMIRecord.parent` 的第二元素从 `UIEntry` 改为字符串，
+  记录"触及本条目要执行的上级功能名"；根组件占位值改为常量 `ROOT_FUNCTION`
+  （字符串 `"Direct"`），`UIEntry::Direct` 变体随之移除；
+  `allocate_child` 的对应参数改为 `parent_function: &str`。
+- 2026-11-29：新增 `build_docs/interface.md`，汇总 `call_dmi` 可能返回的
+  八个错误代码，每个错误包含错误代码、描述、建议、触发条件四项内容。
 - 2026-11-24：DMI 第四阶段完成。新增 `src/dmi/observe.rs` 组件状态记录表和
   `check_widget_status` 读取接口（按三个详细等级返回不同内容）；
   七种组件在每帧绘制结束时写入自己的状态记录；

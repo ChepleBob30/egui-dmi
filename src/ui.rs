@@ -25,9 +25,6 @@ pub enum UIEntry {
     Focus,
     /// 聚焦后按键激活（如空格勾选、方向键步进）。 / Key press while focused.
     PressKey(egui::Key),
-    /// 根组件专用，表示没有上级，不允许出现在功能列表里。
-    /// Root placeholder in parent tuples; never valid inside a capability.
-    Direct,
 }
 
 pub use components::{

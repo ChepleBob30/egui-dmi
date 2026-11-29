@@ -4,7 +4,6 @@
 use crate::dmi::observe::{self, DMIBasics, DMIFlags, DMIWidgetSnapshot};
 use crate::ui::design::DesignLanguages;
 use crate::ui::id::{self, DMIId, DMIWidgetKind};
-use crate::ui::UIEntry;
 use egui::{
     Color32, ComboBox, Id, IdSalt, Margin, RadioButton, Response, RichText, Sense, Stroke,
     StrokeKind, TextEdit, TextWrapMode, TextStyle, Ui, WidgetText,
@@ -521,7 +520,7 @@ impl<'a> DMIRadio<'a> {
                     DMIWidgetKind::Radio,
                     &child_name,
                     parent_id,
-                    UIEntry::LeftClick,
+                    "select",
                     &[],
                 )
             }
@@ -691,7 +690,7 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                     DMIWidgetKind::Select,
                     &child_name,
                     dmi_id,
-                    UIEntry::LeftClick,
+                    "expand",
                     &[],
                 );
                 group_entries.push((child_name, child_id));
@@ -707,7 +706,7 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                     DMIWidgetKind::Select,
                     &child_name,
                     parent_id,
-                    UIEntry::LeftClick,
+                    "expand",
                     &[],
                 );
                 observe::observe(
@@ -963,7 +962,7 @@ mod tests {
         for record in group_records.iter().filter(|record| !record.id.is_root()) {
             assert_eq!(
                 record.parent,
-                (parent.id, UIEntry::LeftClick),
+                (parent.id, "select".to_owned()),
                 "子号 parent 元组指向父号与触及方式"
             );
         }
