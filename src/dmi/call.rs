@@ -304,6 +304,7 @@ fn respond(parsed: &DMICommand) -> String {
                 interface::check_widget_status(parsed)
             }
         }
+        "switch_widget_visibility" => interface::switch_widget_visibility(parsed),
         "change_widget_status" => {
             // STATE 需要组件在绘制时消费请求，同步入口无法等待。
             // STATE waits for the widget to consume; sync entry cannot wait.

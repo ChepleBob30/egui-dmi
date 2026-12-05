@@ -2,11 +2,13 @@
 //! Interface implementations: the sample greet; append more per section.
 
 use crate::dmi::call::{
-    fail_response, ok_response, DMICommand, DMIComplexity, DMIRequestType,
-    REQUEST_TYPE_UNSUPPORTED, TARGET_ID_INVALID, TARGET_ID_MISMATCH,
+    fail_response, fail_response_dynamic, ok_response, DMICommand, DMIComplexity,
+    DMIRequestType, REQUEST_TYPE_UNSUPPORTED, TARGET_ID_INVALID, TARGET_ID_MISMATCH,
 };
 use crate::dmi::observe;
-use serde_json::{Value, Map};
+use crate::dmi::widgets;
+use crate::ui::id::{self, DMIRecord, DMIId, DMIWidgetKind};
+use serde_json::{Map, Value};
 
 /// greet 的 OBSERVATION 实现：系统级欢迎与自检信息，target_id 固定 0 号。
 /// greet handler: system-level hello and self-check info on target id zero.
@@ -138,4 +140,197 @@ pub fn status_response(command: &DMICommand) -> String {
         pairs.push(("visible".to_owned(), Value::Bool(snapshot.visible)));
     }
     ok_response(pairs)
+}
+
+// ============================================================================
+// 可见性切换 Visibility switch
+// ============================================================================
+
+/// 切换目标组件自身的 visible 参数：显示的隐藏起来，隐藏的显示出来。
+/// Toggles the target widget's own visible flag and replies at once.
+pub fn switch_widget_visibility(command: &DMICommand) -> String {
+    if command.request_type != DMIRequestType::State {
+        return fail_response(&REQUEST_TYPE_UNSUPPORTED, command.complexity);
+    }
+    let records = id::list_id();
+    let Some(record) = records.iter().find(|record| record.id == command.target_id) else {
+        return fail_response(&TARGET_ID_INVALID, command.complexity);
+    };
+    if let Some((argument, _)) = command.arguments.iter().next() {
+        return fail_response_dynamic(
+            format!(
+                "Interface switch_widget_visibility does not accept argument \"{argument}\"."
+            ),
+            "ARGUMENT_NOT_FOUND",
+            format!(
+                "Remove \"{argument}\" and send only request_type, interface, target_id and complexity."
+            ),
+            command.complexity,
+        );
+    }
+    // 单选组成员与下拉组头跟随上级可见性，需要改对它们的上级调用。
+    // Radio members and dropdown headers inherit visibility from a parent.
+    if let Some(alternative) = visibility_parent(record, &records) {
+        return fail_response_dynamic(
+            format!(
+                "Widget {} \"{}\" does not have an independent visible parameter.",
+                record.id, record.name
+            ),
+            "ACTION_FAILED",
+            format!("Call switch_widget_visibility on widget {alternative} instead."),
+            command.complexity,
+        );
+    }
+    let current = widgets::bool_override(record.id, "visible").unwrap_or(true);
+    widgets::set_override(record.id, "visible", Value::Bool(!current));
+    ok_response(Vec::new())
+}
+
+/// 找出没有独立可见性时应当改动的上级编号；有独立可见性时返回 None。
+/// Returns the parent to target when visibility is inherited.
+fn visibility_parent(record: &DMIRecord, records: &[DMIRecord]) -> Option<DMIId> {
+    if record.kind == DMIWidgetKind::Radio && !record.parent.is_system() {
+        return Some(record.parent);
+    }
+    if record.kind == DMIWidgetKind::Select
+        && !record.parent.is_system()
+        && records.iter().any(|other| other.parent == record.id)
+    {
+        let mut cursor = record.parent;
+        while !cursor.is_system() {
+            let Some(parent) = records.iter().find(|other| other.id == cursor) else {
+                break;
+            };
+            if parent.kind == DMIWidgetKind::Select {
+                return Some(parent.id);
+            }
+            cursor = parent.parent;
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dmi::call::call_dmi;
+    use crate::dmi::widgets::bool_override;
+    use crate::ui::id::{allocate, allocate_child};
+    use egui::Id;
+
+    /// 组装一条 switch_widget_visibility 命令。
+    /// Builds one switch_widget_visibility command string.
+    fn switch_command(target: DMIId, request_type: &str, extra: &str) -> String {
+        let extra_text = if extra.is_empty() {
+            String::new()
+        } else {
+            format!(",{extra}")
+        };
+        format!(
+            "{{\"request_type\":\"{request_type}\",\"interface\":\"switch_widget_visibility\",\"target_id\":\"{target}\",\"complexity\":\"complex\"{extra_text}}}"
+        )
+    }
+
+    /// 连续切换两次：先隐藏，再显示，覆盖值随之取反两次。
+    /// Two switches hide the widget, then show it again.
+    #[test]
+    fn switch_toggles_visible_override() {
+        let target = allocate(
+            Id::NULL.with("switch_probe"),
+            DMIWidgetKind::Button,
+            "case_switch_button",
+        );
+        assert_eq!(bool_override(target, "visible"), None);
+        assert_eq!(
+            call_dmi(&switch_command(target, "STATE", "")),
+            "{\"result\":\"OK\"}"
+        );
+        assert_eq!(bool_override(target, "visible"), Some(false));
+        assert_eq!(
+            call_dmi(&switch_command(target, "STATE", "")),
+            "{\"result\":\"OK\"}"
+        );
+        assert_eq!(bool_override(target, "visible"), Some(true));
+    }
+
+    /// 携带附加参数时拒绝执行，并指出该接口只接收四个基本字段。
+    /// Extra arguments are refused with a four-field suggestion.
+    #[test]
+    fn switch_refuses_extra_arguments() {
+        let target = allocate(
+            Id::NULL.with("switch_extra"),
+            DMIWidgetKind::Button,
+            "case_switch_extra",
+        );
+        let response = call_dmi(&switch_command(target, "STATE", "\"visible\":true"));
+        assert!(response.contains("ARGUMENT_NOT_FOUND"), "{response}");
+        assert!(response.contains("does not accept argument"), "{response}");
+        assert_eq!(bool_override(target, "visible"), None);
+    }
+
+    /// 未登记编号返回 TARGET_ID_INVALID，覆盖表不新增任何内容。
+    /// Unknown targets are refused without writing an override.
+    #[test]
+    fn switch_refuses_unknown_target() {
+        let ghost = DMIId::new(987_654);
+        let response = call_dmi(&switch_command(ghost, "STATE", ""));
+        assert!(response.contains("TARGET_ID_INVALID"), "{response}");
+        assert_eq!(bool_override(ghost, "visible"), None);
+    }
+
+    /// 请求类型不是 STATE 时返回 REQUEST_TYPE_UNSUPPORTED。
+    /// Non-STATE requests are refused as unsupported.
+    #[test]
+    fn switch_refuses_observation_request() {
+        let response = call_dmi(&switch_command(DMIId::new(1), "OBSERVATION", ""));
+        assert!(response.contains("REQUEST_TYPE_UNSUPPORTED"), "{response}");
+    }
+
+    /// 单选组成员的可见性跟随组父编号，接口建议改对组父编号调用。
+    /// Radio members point the caller to their group parent.
+    #[test]
+    fn switch_points_member_to_group_parent() {
+        let parent = allocate(
+            Id::NULL.with("switch_group_parent"),
+            DMIWidgetKind::Radio,
+            "case_switch_group",
+        );
+        let member = allocate_child(
+            Id::NULL.with("switch_group_member"),
+            DMIWidgetKind::Radio,
+            "case_switch_group_member",
+            parent,
+        );
+        let response = call_dmi(&switch_command(member, "STATE", ""));
+        assert!(response.contains("ACTION_FAILED"), "{response}");
+        assert!(response.contains(&format!("widget {parent}")), "{response}");
+        assert_eq!(bool_override(member, "visible"), None);
+    }
+
+    /// 下拉组头的可见性跟随最上层菜单，接口建议改对菜单调用。
+    /// Dropdown headers point the caller to the top menu.
+    #[test]
+    fn switch_points_header_to_menu() {
+        let menu = allocate(
+            Id::NULL.with("switch_menu"),
+            DMIWidgetKind::Select,
+            "case_switch_menu",
+        );
+        let header = allocate_child(
+            Id::NULL.with("switch_menu_group"),
+            DMIWidgetKind::Select,
+            "case_switch_menu_group",
+            menu,
+        );
+        let _option = allocate_child(
+            Id::NULL.with("switch_menu_group_item"),
+            DMIWidgetKind::Select,
+            "case_switch_menu_group_item",
+            header,
+        );
+        let response = call_dmi(&switch_command(header, "STATE", ""));
+        assert!(response.contains("ACTION_FAILED"), "{response}");
+        assert!(response.contains(&format!("widget {menu}")), "{response}");
+        assert_eq!(bool_override(header, "visible"), None);
+    }
 }

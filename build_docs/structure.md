@@ -57,9 +57,12 @@ egui-dmi/
 │       │                          #   公开入口 call_dmi 函数（接收完整 JSON 命令字符串，
 │       │                          #     按 interface 字段转发给对应的接口实现函数）。
 │       ├── interface.rs           # 各接口的具体实现：greet（自检问候）、
-│       │                          #   list_widgets（枚举注册表全部条目，供测试脚本发现编号）
-│       │                          #   与 check_widget_status（读取组件当前状态，
-│       │                          #   与 ACCESS 会话共用同一份应答组装函数）。
+│       │                          #   list_widgets（枚举注册表全部条目，供测试脚本发现编号）、
+│       │                          #   check_widget_status（读取组件当前状态，
+│       │                          #   与 ACCESS 会话共用同一份应答组装函数），
+│       │                          #   以及 switch_widget_visibility（切换目标自身的
+│       │                          #   visible 参数，当帧完成，单选组成员与下拉组头
+│       │                          #   会指向它们的上级）。
 │       ├── console.rs             # 运行时控制台：独立线程从终端读取一行一条的 JSON 命令，
 │       │                          #   界面在每帧绘制结束时执行 pump 完成命令并送回结果；
 │       │                          #   同一时间只处理一条命令；每条命令有专属的返回通道
@@ -117,6 +120,9 @@ egui-dmi/
 
 ## 变更记录说明
 
+- 2026-12-05：新增 `switch_widget_visibility` 接口：STATE 类型，只接收四个基本字段，
+  切换目标自身的 `visible` 覆盖值并在当帧返回；单选组成员与下拉组头会拒绝，
+  并建议改为对组父编号或菜单调用。
 - 2026-12-05：失败应答改为新分层：simple 档输出 `result` 与 `error_code`，
   standard 档追加 `reason`，complex 档追加 `suggestion`；成功应答不变。
   本次只完成 DMI 补充计划的第 1 步，其余接口改动尚未开始。
