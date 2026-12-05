@@ -270,5 +270,6 @@ mod tests {
             ghost_id.major
         ));
         assert!(response.contains("TARGET_ID_INVALID"), "{response}");
+        assert!(response.contains("has not been drawn"), "{response}");
     }
 }

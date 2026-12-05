@@ -95,7 +95,18 @@ pub fn status_response(command: &DMICommand) -> String {
         return fail_response(&TARGET_ID_INVALID, command.complexity);
     };
     let Some(snapshot) = observe::snapshot_of(command.target_id) else {
-        return fail_response(&TARGET_ID_INVALID, command.complexity);
+        return fail_response_dynamic(
+            format!(
+                "Target id {} invalid: the widget has not been drawn yet.",
+                command.target_id
+            ),
+            "TARGET_ID_INVALID",
+            format!(
+                "Open the screen that contains widget {}, wait one frame, then retry.",
+                command.target_id
+            ),
+            command.complexity,
+        );
     };
     let mut pairs = vec![
         ("widget_id".to_owned(), Value::String(record.id.to_string())),

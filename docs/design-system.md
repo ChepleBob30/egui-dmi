@@ -108,16 +108,16 @@ let response: String = egui_dmi::dmi::call_dmi(
 
 命令包含四个公共字段：
 
-- `request_type`：请求类型，取值 ACCESS、STATE、OBSERVATION，大写；
+- `request_type`：请求类型，取值 STATE、OBSERVATION，大写；
 - `interface`：要调用的接口名称；
 - `target_id`：目标组件的编号。0 或 1.2 这类值可以写成 JSON 数字，
   两层以上的小数编号必须写成字符串，例如 `"1.2.5"`，
   因为 `1.2.5` 本身不是合法的 JSON 数字；
 - `complexity`：返回内容的详细等级，取值 simple、standard、complex，小写。
+  它只决定应答里出现多少字段，不再限制哪些参数可以修改。
 
-出错时的应答按详细等级逐级增加内容：simple 只返回 `result`；
-standard 追加 `reason`（失败原因）和 `error_code`（错误码）；
-complex 再追加 `suggestion`（修改建议）。
+失败应答按详细等级逐级增加内容：simple 返回 `result` 与 `error_code`；
+standard 追加 `reason`（失败原因）；complex 再追加 `suggestion`（修改建议）。
 命令字符串本身解析失败时，因为无法知道请求的等级，统一按 standard 返回。
 
 已实现的接口：
@@ -127,23 +127,24 @@ complex 再追加 `suggestion`（修改建议）。
 - `list_widgets`：列出注册表全部条目（编号、名称、类型、上级编号），
   只支持 OBSERVATION，`target_id` 固定为 0；simple 档只返回条目数量。
   测试脚本用它枚举全部目标编号。
-- `check_widget_status`：读取指定编号组件的当前状态，支持 OBSERVATION
-  与 ACCESS 两种请求类型（ACCESS 会先沿上级编号链逐层左键点击触及目标，再返回同样的内容）。
-  simple 返回 `widget_name`、`widget_type`、`widget_text`；
-  standard 追加 `enabled`，并按组件类型追加状态字段
+- `check_widget_status`：读取指定编号组件的当前状态，只支持 OBSERVATION。
+  simple 返回 `widget_id`、`widget_name`、`widget_type`、`parent`；
+  standard 追加 `widget_text`，并按组件类型追加状态字段
   （复选框的 `checked`、独立单选框的 `selected`、下拉与单选组父编号的
   `current` 与 `options`、滑块的 `value`、`minimum`、`maximum`；
   下拉子项与孙项、单选组成员没有专属字段，选中情况从父编号读取）；
-  complex 再追加 `clicked`、`focused`、`changed` 三个交互状态字段，
-  以及 `rect`（位置与大小）和 `visible`（是否可见）。
+  complex 再追加 `enabled`、`visible`、`clicked`、`focused`、`changed`。
+  状态记录不再保存矩形，应答里也没有 `rect`。
   这些数据来自组件每帧写入 `src/dmi/observe.rs` 的状态记录。
 - `change_widget_status`：修改指定编号组件的状态，只支持 STATE。
-  在命令中附加想修改的参数即可，参数名与本节 `check_widget_status` 的输出字段同名；
-  受理标准是"写入必须产生真实效果"：每个组件有自己的受理表，
-  表外参数返回 `ARGUMENT_NOT_FOUND`（例如 `rect` 只读不写，
-  标签与下拉组头不接受 `clicked`，单选组成员不接受 `selected`）。
-  每个参数有自己的最低详细等级（例如 `checked` 要求 standard 及以上，
-  `clicked` 触发只允许 complex），等级不足返回 `STATE_DENIED`；
+  在命令中附加想修改的参数即可，参数名与 `check_widget_status` 的输出字段同名；
+  受理标准是“写入必须产生真实效果”：每个组件有自己的受理表，
+  表外参数返回 `ARGUMENT_NOT_FOUND`（例如 `rect` 已经从接口删除，
+  标签与下拉组头不接受 `clicked`，单选组成员不接受 `visible`）。
+  所有可修改参数在任何详细等级下都能写入，不再有 `STATE_DENIED`。
+  写入前先检查目标与上级的可见、可用状态：目标隐藏、目标禁用、
+  上级隐藏、上级禁用或位于收起的下拉菜单中时，
+  返回带具体原因的 `ACTION_FAILED`。
   有绑定变量的参数直接写入调用方的数据（下拉与单选组父编号的 `current`、
   复选框的 `checked`、滑块的 `value`、输入框的 `widget_text`），
   其余参数写入 `src/dmi/widgets.rs` 的状态覆盖表，
@@ -151,14 +152,18 @@ complex 再追加 `suggestion`（修改建议）。
   单选组成员的启用与可见跟随组父编号）；
   `clicked`、`changed` 为一次性触发，等价于完成一次对应的交互动作：
   下拉子项与孙项、单选组成员的选中修改正是通过 `clicked` 触发完成的。
-  demo 画廊的"DMI 调用测试台"分区用三个下拉框加一个调用按钮演示了这些入口。
+  把 `visible` 写成 false 之后，只能用 `switch_widget_visibility` 恢复；
+  把 `enabled` 写成 false 之后，DMI 没有恢复接口，只能由应用重新启用。
+- `switch_widget_visibility`：切换目标组件自身的 `visible` 参数，只支持 STATE。
+  它只需要四个基本字段，不接受附加参数；把目标自己的可见覆盖值取反，
+  没有覆盖值时按 true 处理。它当帧完成，不改变上级可见性，也不考虑应用布局。
+  单选组成员与下拉组头没有独立可见性，接口会拒绝并建议改为对上级调用。
 
 运行时调用：程序在终端里启动后，`DMIConsole::spawn` 启动的独立线程会逐行读取
 终端输入的标准输入（标准输入是程序默认的输入通道，在终端里就是键盘输入），
 把每条 JSON 命令排队，界面在每帧绘制结束时执行 `pump` 完成命令并把结果打印回终端。
-OBSERVATION 类命令当帧完成；ACCESS 类命令交给跨帧会话：会话沿注册表的
-上级编号链从根到叶逐层投递虚拟的左键点击（由组件在 `show()` 中消费，
-效果与真人操作相同），目标出现并触及后返回与 OBSERVATION 同格式的状态应答。
+OBSERVATION 命令与 `switch_widget_visibility` 当帧完成；
+`change_widget_status` 进入等待表，由组件在下一次绘制时消费并送回结果。
 同一时间只处理一条命令，超过 10 秒没有结果就返回超时错误；
 终端输出只有 JSON 行，没有提示符；图形界面里不显示任何控制台内容。
 这样人和大模型程序都可以在软件运行期间实时调用接口。

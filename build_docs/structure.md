@@ -12,6 +12,8 @@
 egui-dmi/
 ├── Cargo.toml                     # 包清单：库名为 egui_dmi，Rust 版本 2024，
 │                                  #   工作区包含 demo 示例，依赖 egui 0.37 与 serde_json。
+├── README.md                      # 英文项目说明：定位、结构、启动方式、接口摘要与文档索引。
+├── README_zh-CN.md                # 中文项目说明，内容与英文版对应。
 ├── src/
 │   ├── lib.rs                     # 项目简介，以及各顶层模块的挂载位置。
 │   ├── ui.rs                      # 界面层的总入口：
@@ -88,12 +90,12 @@ egui-dmi/
 ├── demo/
 │   ├── dmi_gallery/               # 组件画廊示例程序（Cargo 工作区成员，
 │                                  #   运行命令：cargo run -p dmi-gallery）。
-│       ├── Cargo.toml             # 示例程序依赖：eframe 0.37 和本库（按路径引用）。
-│       └── src/main.rs            # GalleryApp：七种组件的完整演示；编号注册表的实时面板；
-│                                  #   交互日志；深色与浅色外观切换；DMI 调用测试台
-│                                  #   （三个下拉框选择接口、请求类型、详细等级，
-│                                  #     一个按钮执行调用并显示返回内容）；
-│                                  #   编号对照说明覆盖子项提前登记、不可见标记与整组切换；
+│   │   ├── Cargo.toml             # 示例程序依赖：eframe 0.37 和本库（按路径引用）。
+│   │   └── src/main.rs            # GalleryApp：七种组件的完整演示；编号注册表的实时面板；
+│   │                              #   交互日志；深色与浅色外观切换；DMI 调用测试台
+│   │                              #   （三个下拉框选择接口、请求类型、详细等级，
+│   │                              #     一个按钮执行调用并显示返回内容）；
+│   │                              #   编号对照说明覆盖子项提前登记、不可见标记与整组切换；
 │   │                              #   启动并接入运行时控制台（spawn 与每帧结束时 pump）。
 │   ├── dmi_matrix/                # 矩阵测试 demo（Cargo 工作区成员，
 │                                  #   运行命令：cargo run -p dmi-matrix）。
@@ -119,7 +121,8 @@ egui-dmi/
 └── build_docs/
     ├── restricts.md               # 开发规范（命名、注释、任务流程等约束）。
     ├── structure.md               # 本文件：项目结构与各文件功能说明。
-    ├── interface.md               # DMI 接口错误列表：每个错误代码的描述、建议与触发条件。
+    ├── interface.md               # DMI 接口说明：应答分层、检查顺序、五个接口、
+    │                              #   状态字段、受理表、错误码与命令示例。
     ├── plan/                      # 各功能的任务细则文档（如 ui_sort.md、dmi.md）。
     ├── blueprint/                 # 开工前撰写并经用户批准的实现蓝图。
     └── changelog/                 # 人类可读的改动日志，每个任务一个文件。
@@ -127,6 +130,9 @@ egui-dmi/
 
 ## 变更记录说明
 
+- 2026-12-05：文档同步：重写 `build_docs/interface.md`，
+  更新 `docs/design-system.md` 与 `docs/id-system.md`，
+  补写中英文两份 README。
 - 2026-12-05：新增 `demo/dmi_gate` 门禁示例；矩阵示例新增探测按钮，
   驱动脚本改为新分层、可见性切换、禁用与收起菜单规则，全矩阵通过。
 - 2026-12-05：状态查询改为新分层：simple 只输出 `widget_id`、`widget_name`、
