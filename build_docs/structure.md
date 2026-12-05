@@ -95,17 +95,24 @@ egui-dmi/
 │                                  #     一个按钮执行调用并显示返回内容）；
 │                                  #   编号对照说明覆盖子项提前登记、不可见标记与整组切换；
 │   │                              #   启动并接入运行时控制台（spawn 与每帧结束时 pump）。
-│   └── dmi_matrix/                # 矩阵测试 demo（Cargo 工作区成员，
+│   ├── dmi_matrix/                # 矩阵测试 demo（Cargo 工作区成员，
 │                                  #   运行命令：cargo run -p dmi-matrix）。
-│       ├── Cargo.toml             # 依赖与画廊一致：eframe 0.37 和本库（按路径引用）。
-│       ├── src/main.rs            # MatrixApp：不带说明文字的纯组件陈列，
-│       │                          #   覆盖单选组、子项编号、分组下拉的组头与孙项编号，
-│       │                          #   外加一个由调用方写入的效果观察点标签；
-│       │                          #   每帧自动重绘，跨帧请求不依赖鼠标键盘事件。
-│       └── drive.py               # 矩阵驱动脚本：经运行时控制台对全部编号 × 全部参数 ×
-│                                  #   三个详细等级执行 查询-修改-复查，
-│                                  #   按蓝图的受理表断言，第一条不匹配即停并打印诊断
-│                                  #   （运行：python3 demo/dmi_matrix/drive.py）。
+│   │   ├── Cargo.toml             # 依赖与画廊一致：eframe 0.37 和本库（按路径引用）。
+│   │   ├── src/main.rs            # MatrixApp：不带说明文字的纯组件陈列，
+│   │   │                          #   覆盖单选组、子项编号、分组下拉的组头与孙项编号，
+│   │   │                          #   外加效果观察点标签与一个可丢弃的探测按钮；
+│   │   │                          #   每帧自动重绘，跨帧请求不依赖鼠标键盘事件。
+│   │   └── drive.py               # 矩阵驱动脚本：经运行时控制台对全部编号 × 全部参数 ×
+│   │                              #   三个详细等级执行 查询-修改-复查，
+│   │                              #   断言新分层、可见性切换、禁用与收起菜单的失败文案；
+│   │                              #   第一条不匹配即停并打印诊断
+│   │                              #   （运行：python3 demo/dmi_matrix/drive.py）。
+│   └── dmi_gate/                  # 门禁示例程序（Cargo 工作区成员，
+│                                  #   运行命令：cargo run -p dmi-gate）。
+│       ├── Cargo.toml             # 依赖与矩阵一致：eframe 0.37 和本库（按路径引用）。
+│       └── src/main.rs            # GateApp：普通按钮、可切换可见性的按钮、禁用按钮、
+│                                  #   独立编号下拉菜单与布局隐藏按钮；
+│                                  #   演示隐藏、禁用、收起菜单与 switch_widget_visibility。
 ├── docs/
 │   ├── design-system.md           # 设计参数与组件外观规范的说明文档。
 │   └── id-system.md               # 组件编号分配机制的说明文档（编号规则、复用逻辑、边界情况）。
@@ -120,6 +127,8 @@ egui-dmi/
 
 ## 变更记录说明
 
+- 2026-12-05：新增 `demo/dmi_gate` 门禁示例；矩阵示例新增探测按钮，
+  驱动脚本改为新分层、可见性切换、禁用与收起菜单规则，全矩阵通过。
 - 2026-12-05：状态查询改为新分层：simple 只输出 `widget_id`、`widget_name`、
   `widget_type` 与 `parent`；standard 追加 `widget_text` 与类型专属状态；
   complex 再追加 `enabled`、`visible`、`clicked`、`focused`、`changed`。

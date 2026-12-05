@@ -85,6 +85,9 @@ impl eframe::App for MatrixApp {
                     if button_update.clicked {
                         self.effect_note = "按钮被点击".to_owned();
                     }
+                    let _ = DMIButton::new("探测")
+                        .dmi_name("matrix_probe")
+                        .show(ui);
                 });
                 ui.horizontal(|ui| {
                     let field_update = DMITextInput::new(&mut self.field_text)

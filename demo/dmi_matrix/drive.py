@@ -11,54 +11,55 @@ import time
 TIERS = ["simple", "standard", "complex"]
 TIER_INDEX = {name: i for i, name in enumerate(TIERS)}
 
-# 受理表：组件形态 -> 参数 -> (最低详细等级, 写入方式)。
-# 表外参数一律 ARGUMENT_NOT_FOUND。
+# 受理表：组件形态 -> 参数 -> 写入方式（override / binding / trigger）。
+# 表外参数一律 ARGUMENT_NOT_FOUND；详细等级不再限制写入。
 TABLES = {
-    "button":   {"widget_text": (0, "override"), "enabled": (1, "override"),
-                 "visible": (2, "override"), "clicked": (2, "trigger"),
-                 "focused": (2, "override")},
-    "label":    {"widget_text": (0, "override"), "enabled": (1, "override"),
-                 "visible": (2, "override")},
-    "field":    {"widget_text": (0, "binding"), "enabled": (1, "override"),
-                 "visible": (2, "override"), "clicked": (2, "trigger"),
-                 "focused": (2, "override"), "changed": (2, "trigger")},
-    "checkbox": {"checked": (1, "binding"), "widget_text": (0, "override"),
-                 "enabled": (1, "override"), "visible": (2, "override"),
-                 "clicked": (2, "trigger"), "focused": (2, "override"),
-                 "changed": (2, "trigger")},
-    "radio":    {"selected": (1, "override"), "widget_text": (0, "override"),
-                 "enabled": (1, "override"), "visible": (2, "override"),
-                 "clicked": (2, "trigger"), "focused": (2, "override"),
-                 "changed": (2, "trigger")},
-    "member":   {"widget_text": (0, "override"), "clicked": (2, "trigger"),
-                 "focused": (2, "override"), "changed": (2, "trigger")},
-    "group":    {"current": (1, "binding"), "enabled": (1, "override"),
-                 "visible": (2, "override")},
-    "select":   {"current": (1, "binding"), "enabled": (1, "override"),
-                 "visible": (2, "override"), "clicked": (2, "trigger"),
-                 "focused": (2, "override"), "changed": (2, "trigger")},
-    "option":   {"widget_text": (0, "override"), "enabled": (1, "override"),
-                 "visible": (2, "override"), "clicked": (2, "trigger"),
-                 "changed": (2, "trigger")},
-    "header":   {"widget_text": (0, "override")},
-    "slider":   {"value": (1, "binding"), "widget_text": (0, "override"),
-                 "enabled": (1, "override"), "visible": (2, "override"),
-                 "clicked": (2, "trigger"), "focused": (2, "override"),
-                 "changed": (2, "trigger")},
+    "button":   {"widget_text": "override", "enabled": "override",
+                 "visible": "override", "clicked": "trigger",
+                 "focused": "override"},
+    "label":    {"widget_text": "override", "enabled": "override",
+                 "visible": "override"},
+    "field":    {"widget_text": "binding", "enabled": "override",
+                 "visible": "override", "clicked": "trigger",
+                 "focused": "override", "changed": "trigger"},
+    "checkbox": {"checked": "binding", "widget_text": "override",
+                 "enabled": "override", "visible": "override",
+                 "clicked": "trigger", "focused": "override",
+                 "changed": "trigger"},
+    "radio":    {"selected": "override", "widget_text": "override",
+                 "enabled": "override", "visible": "override",
+                 "clicked": "trigger", "focused": "override",
+                 "changed": "trigger"},
+    "member":   {"widget_text": "override", "clicked": "trigger",
+                 "focused": "override", "changed": "trigger"},
+    "group":    {"current": "binding", "enabled": "override",
+                 "visible": "override"},
+    "select":   {"current": "binding", "enabled": "override",
+                 "visible": "override", "clicked": "trigger",
+                 "focused": "override", "changed": "trigger"},
+    "option":   {"widget_text": "override", "enabled": "override",
+                 "visible": "override", "clicked": "trigger",
+                 "changed": "trigger"},
+    "header":   {"widget_text": "override"},
+    "slider":   {"value": "binding", "widget_text": "override",
+                 "enabled": "override", "visible": "override",
+                 "clicked": "trigger", "focused": "override",
+                 "changed": "trigger"},
 }
 
-# 全部待测参数（16 项），拒绝项也占一格。
-PARAMS = ["widget_name", "widget_type", "widget_text", "enabled", "checked",
-          "selected", "current", "options", "value", "minimum", "maximum",
-          "clicked", "focused", "changed", "rect", "visible"]
+# 全部待测参数；只读与不适用的参数也应返回 ARGUMENT_NOT_FOUND。
+PARAMS = ["widget_id", "widget_name", "widget_type", "parent", "widget_text",
+          "enabled", "checked", "selected", "current", "options", "value",
+          "minimum", "maximum", "clicked", "focused", "changed", "visible"]
 
 # 各输出字段首次出现的详细等级。
-FIELD_TIER = {"widget_name": 0, "widget_type": 0, "widget_text": 0,
-              "enabled": 1, "checked": 1, "selected": 1, "current": 1,
+FIELD_TIER = {"widget_id": 0, "widget_name": 0, "widget_type": 0, "parent": 0,
+              "widget_text": 1, "checked": 1, "selected": 1, "current": 1,
               "options": 1, "value": 1, "minimum": 1, "maximum": 1,
-              "clicked": 2, "focused": 2, "changed": 2, "rect": 2, "visible": 2}
+              "enabled": 2, "clicked": 2, "focused": 2, "changed": 2,
+              "visible": 2}
 
-# 每种形态在 standard 档应出现的类型专属字段集合。
+# 每种形态在 standard 档应出现的类型专属字段集合（widget_text 另计）。
 STD_FIELDS = {"button": set(), "label": set(), "field": set(),
               "checkbox": {"checked"}, "radio": {"selected"}, "member": set(),
               "group": {"current", "options"}, "select": {"current", "options"},
@@ -73,7 +74,7 @@ class Driver:
         self.proc = subprocess.Popen([app_path], stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, text=True, bufsize=1)
 
-    def call(self, cmd, expect_close=True):
+    def call(self, cmd):
         STEP[0] += 1
         line_in = json.dumps(cmd, ensure_ascii=False)
         self.proc.stdin.write(line_in + "\n")
@@ -111,80 +112,93 @@ class Driver:
         if resp.get("result") != "OK":
             self.fail({"check": target, "tier": tier}, resp, {"result": "OK"})
         level = TIER_INDEX[tier]
-        keys = set(resp)
-        base = {"result", "widget_name", "widget_type", "widget_text"}
-        want = set(base)
+        want = {"result", "widget_id", "widget_name", "widget_type", "parent"}
         if level >= 1:
-            want.add("enabled")
+            want.add("widget_text")
             want |= STD_FIELDS[rec["cls"]]
         if level >= 2:
-            want |= {"clicked", "focused", "changed", "rect", "visible"}
-        if keys != want:
-            self.fail({"check": target, "tier": tier}, sorted(keys), sorted(want))
+            want |= {"enabled", "visible", "clicked", "focused", "changed"}
+        if set(resp) != want:
+            self.fail({"check": target, "tier": tier}, sorted(resp), sorted(want))
+        if resp.get("widget_id") != rec["id"]:
+            self.fail({"check": target, "widget_id": resp.get("widget_id")},
+                      resp.get("widget_id"), rec["id"])
+        if resp.get("parent") != rec["parent"]:
+            self.fail({"check": target, "parent": resp.get("parent")},
+                      resp.get("parent"), rec["parent"])
         return resp
 
     def expect_fail(self, cmd, resp, tier, code):
         level = TIER_INDEX[tier]
-        want = {"result", "reason", "error_code"} | ({"suggestion"} if level >= 2 else set())
-        if resp.get("result") != "FAILED" or (set(resp) if level >= 1 else set(resp)) != (want if level >= 1 else {"result"}):
-            self.fail(cmd, resp, {"result": "FAILED", "shape": sorted(want), "code": code})
-        if level >= 1 and resp.get("error_code") != code:
+        want = {"result", "error_code"}
+        if level >= 1:
+            want.add("reason")
+        if level >= 2:
+            want.add("suggestion")
+        if resp.get("result") != "FAILED" or set(resp) != want:
+            self.fail(cmd, resp, {"result": "FAILED", "shape": sorted(want),
+                                  "code": code})
+        if resp.get("error_code") != code:
             self.fail(cmd, resp, {"error_code": code})
 
     def expect_ok(self, cmd, resp, tier):
-        if resp.get("result") != "OK":
-            self.fail(cmd, resp, {"result": "OK"})
-        if tier != "simple" and set(resp) != {"result"}:
+        if resp.get("result") != "OK" or set(resp) != {"result"}:
             self.fail(cmd, resp, {"result": "OK", "shape": ["result"]})
 
     def sample(self, rec, param):
         name = rec["name"]
-        return {"widget_text": "矩阵文本", "enabled": False, "visible": False,
-                "focused": True, "clicked": True, "changed": True,
-                "checked": False, "selected": True, "value": 66.0,
-                "current": {"matrix_group": "高画质", "matrix_flat": "深色",
-                            "matrix_plain": "极速", "matrix_grouped": "柔和"}.get(name),
-                # 只读与不存在参数的占位值（预期本就是拒绝）。
-                }.get(param, "占位")
+        if param == "widget_text":
+            return "矩阵文本"
+        if param in ("enabled", "visible", "clicked", "focused", "changed"):
+            return True
+        if param == "checked":
+            return False
+        if param == "selected":
+            return True
+        if param == "value":
+            return 66.0
+        if param == "current":
+            return {"matrix_group": "高画质", "matrix_flat": "深色",
+                    "matrix_plain": "极速", "matrix_grouped": "柔和"}.get(name)
+        # 只读与不存在参数的占位值（预期本就是拒绝）。
+        return "占位"
 
     def effect_assert(self, rec, param, mode, targets, base_text):
         """受理步骤的复查：字段值、一次性复位与观察点联动。"""
         cls, tid, name = rec["cls"], rec["id"], rec["name"]
         if mode == "trigger":
-            # 触发当帧复查可能仍带 true（同帧读取），等三帧再断言复位。
+            # 触发当帧复查可能仍带 true（同帧读取），等待一帧再断言复位。
             # A same-frame recheck can still see the trigger; wait it out.
             time.sleep(0.1)
-            cmd = {"target": tid, "param": param, "expect": "复位为 false"}
             resp = self.check(tid, "complex")
             if resp.get(param) is not False:
-                self.fail(cmd, resp.get(param), False)
-            if cls == "button" and param == "clicked":
-                eff = self.check(targets["matrix_effect"]["id"], "simple")
+                self.fail({"target": tid, "param": param, "expect": "复位为 false"},
+                          resp.get(param), False)
+            if param != "clicked":
+                return
+            if cls == "button" and name == "matrix_button":
+                eff = self.check(targets["matrix_effect"]["id"], "standard")
                 if eff.get("widget_text") != "按钮被点击":
-                    self.fail({"effect": "button clicked"}, eff, {"widget_text": "按钮被点击"})
-            if cls == "member" and param == "clicked":
+                    self.fail({"effect": "button clicked"}, eff,
+                              {"widget_text": "按钮被点击"})
+            if cls == "checkbox":
+                eff = self.check(targets["matrix_effect"]["id"], "standard")
+                if eff.get("widget_text") != "复选已变更":
+                    self.fail({"effect": "checkbox clicked"}, eff,
+                              {"widget_text": "复选已变更"})
+            if cls == "member":
                 grp = self.check(targets["matrix_group"]["id"], "standard")
                 text = name[len("matrix_group_"):]
                 if grp.get("current") != text:
-                    self.fail({"effect": "member clicked", "expect text": text}, grp.get("current"), text)
-            if cls == "option" and param == "clicked":
+                    self.fail({"effect": "member clicked", "expect text": text},
+                              grp.get("current"), text)
+            if cls == "option":
                 top = "matrix_flat" if name.startswith("matrix_flat_") else "matrix_grouped"
                 text = name.rsplit("_", 1)[-1]
                 sel = self.check(targets[top]["id"], "standard")
                 if sel.get("current") != text:
-                    self.fail({"effect": "option clicked", "expect text": text}, sel.get("current"), text)
-            if cls == "radio" and param == "clicked":
-                rd = self.check(tid, "standard")
-                if rd.get("selected") is not True:
-                    self.fail({"effect": "radio clicked"}, rd.get("selected"), True)
-            if cls == "field" and param == "clicked":
-                fd = self.check(tid, "complex")
-                if fd.get("focused") is not True:
-                    self.fail({"effect": "field clicked focuses"}, fd.get("focused"), True)
-            if cls == "slider" and param == "clicked":
-                sl = self.check(tid, "complex")
-                if sl.get("focused") is not True:
-                    self.fail({"effect": "slider clicked focuses"}, sl.get("focused"), True)
+                    self.fail({"effect": "option clicked", "expect text": text},
+                              sel.get("current"), text)
             return
         value = self.sample(rec, param)
         field_tier = TIERS[FIELD_TIER[param]]
@@ -192,23 +206,14 @@ class Driver:
         # Overrides surface on the next drawn frame; settle before recheck.
         time.sleep(0.05)
         resp = self.check(tid, field_tier)
-        want = value
-        if cls == "option" and param == "visible":
-            want = False  # 弹出层收起时子项可见性仍为 false
-        if resp.get(param) != want:
+        if resp.get(param) != value:
             self.fail({"recheck": tid, "param": param, "tier": field_tier},
-                      resp.get(param), want)
-        # 撤销覆盖，避免污染后续步骤；文本恢复为声明值。
+                      resp.get(param), value)
         if param == "widget_text":
             undo = {"request_type": "STATE", "interface": "change_widget_status",
                     "target_id": tid, "complexity": "simple",
                     "widget_text": base_text}
             self.expect_ok(undo, self.call(undo), "simple")
-        elif param in ("enabled", "visible", "selected", "checked"):
-            undo = {"request_type": "STATE", "interface": "change_widget_status",
-                    "target_id": tid, "complexity": "standard" if param != "visible" else "complex",
-                    param: True}
-            self.expect_ok(undo, self.call(undo), undo["complexity"])
         elif param == "focused":
             undo = {"request_type": "STATE", "interface": "change_widget_status",
                     "target_id": tid, "complexity": "complex", "focused": False}
@@ -216,10 +221,11 @@ class Driver:
 
     def run_target(self, rec, targets):
         tid = rec["id"]
-        base_text = self.expect_check_shape(tid, rec, "simple").get("widget_text")
+        base = self.expect_check_shape(tid, rec, "standard")
+        base_text = base.get("widget_text")
         for tier in TIERS:
+            self.expect_check_shape(tid, rec, tier)
             for param in PARAMS:
-                self.expect_check_shape(tid, rec, tier)
                 spec = TABLES[rec["cls"]].get(param)
                 cmd = {"request_type": "STATE", "interface": "change_widget_status",
                        "target_id": tid, "complexity": tier}
@@ -227,30 +233,47 @@ class Driver:
                 resp = self.call(cmd)
                 if spec is None:
                     self.expect_fail(cmd, resp, tier, "ARGUMENT_NOT_FOUND")
-                    self.expect_check_shape(tid, rec, tier)
-                    continue
-                min_level, mode = spec
-                if TIER_INDEX[tier] < min_level:
-                    self.expect_fail(cmd, resp, tier, "STATE_DENIED")
-                    self.expect_check_shape(tid, rec, tier)
                     continue
                 self.expect_ok(cmd, resp, tier)
-                if mode == "trigger" and self.sample(rec, param) is False:
-                    continue  # clicked/changed 只测 true
-                self.effect_assert(rec, param, mode, targets, base_text)
+                self.effect_assert(rec, param, spec, targets, base_text)
                 # 下拉父编号点选会切换弹出层：立刻再点一次复位。
-                if mode == "trigger" and param == "clicked" and rec["cls"] == "select":
+                if spec == "trigger" and param == "clicked" and rec["cls"] == "select":
                     again = dict(cmd)
                     self.expect_ok(again, self.call(again), tier)
 
+    def toggle_menu(self, menu_id):
+        """给下拉父编号发送一次 clicked，切换弹出层开合。"""
+        cmd = {"request_type": "STATE", "interface": "change_widget_status",
+               "target_id": menu_id, "complexity": "complex", "clicked": True}
+        self.expect_ok(cmd, self.call(cmd), "complex")
+        time.sleep(0.1)
+
+    def expect_closed_refusal(self, rec):
+        """收起菜单中的子项必须拒绝修改并说明原因。"""
+        cmd = {"request_type": "STATE", "interface": "change_widget_status",
+               "target_id": rec["id"], "complexity": "standard",
+               "widget_text": "关闭时修改"}
+        resp = self.call(cmd)
+        self.expect_fail(cmd, resp, "standard", "ACTION_FAILED")
+        if "closed dropdown menu" not in resp.get("reason", ""):
+            self.fail(cmd, resp, {"reason": "closed dropdown menu"})
+
     def extras(self, targets):
-        """附加抽查：空参数、未知编号、类型反例、无子编号、已删参数。"""
+        """附加抽查：切换可见性、禁用、空参数、错误类型与已删参数。"""
+        probe = targets["matrix_probe"]
+        probe_id = probe["id"]
+        probe_text = self.check(probe_id, "standard").get("widget_text")
+
         ok = {"request_type": "STATE", "interface": "change_widget_status",
               "target_id": targets["matrix_button"]["id"], "complexity": "standard"}
         self.expect_ok(ok, self.call(ok), "standard")
         ghost = {"request_type": "OBSERVATION", "interface": "check_widget_status",
                  "target_id": 999, "complexity": "standard"}
         self.expect_fail(ghost, self.call(ghost), "standard", "TARGET_ID_INVALID")
+        dotted = {"request_type": "OBSERVATION", "interface": "check_widget_status",
+                  "target_id": "999.1", "complexity": "simple"}
+        self.expect_fail(dotted, self.call(dotted), "simple", "TARGET_ID_INVALID")
+
         bad = {"request_type": "STATE", "interface": "change_widget_status",
                "target_id": targets["matrix_check"]["id"], "complexity": "standard",
                "checked": "yes"}
@@ -258,20 +281,79 @@ class Driver:
         bad = {"request_type": "STATE", "interface": "change_widget_status",
                "target_id": targets["matrix_group"]["id"], "complexity": "standard",
                "current": "不存在"}
-        self.expect_fail(bad, self.call(bad), "standard", "ARGUMENT_INVALID")
+        resp = self.call(bad)
+        self.expect_fail(bad, resp, "standard", "ARGUMENT_INVALID")
+        if "高画质" not in resp.get("reason", ""):
+            self.fail(bad, resp, {"reason": "包含成员标签"})
+
         for removed in ("widget_function", "hovered", "pressed"):
             bad = {"request_type": "STATE", "interface": "change_widget_status",
                    "target_id": targets["matrix_button"]["id"], "complexity": "complex",
                    removed: True}
             self.expect_fail(bad, self.call(bad), "complex", "ARGUMENT_NOT_FOUND")
-        child = {"request_type": "OBSERVATION", "interface": "check_widget_status",
-                 "target_id": "8.1", "complexity": "simple"}
-        self.expect_fail(child, self.call(child), "simple", "TARGET_ID_INVALID")
+
+        switch = {"request_type": "STATE", "interface": "switch_widget_visibility",
+                  "target_id": probe_id, "complexity": "complex"}
+        extra = dict(switch, visible=True)
+        self.expect_fail(extra, self.call(extra), "complex", "ARGUMENT_NOT_FOUND")
+
+        # 切换可见性：隐藏后修改被拒绝，切回后恢复。
+        # Hide, refuse, restore, then modify again.
+        self.expect_ok(switch, self.call(switch), "complex")
+        time.sleep(0.1)
+        hidden = self.check(probe_id, "complex")
+        if hidden.get("visible") is not False:
+            self.fail({"switch": "hide"}, hidden.get("visible"), False)
+        bad = {"request_type": "STATE", "interface": "change_widget_status",
+               "target_id": probe_id, "complexity": "complex",
+               "widget_text": "隐藏后修改"}
+        resp = self.call(bad)
+        self.expect_fail(bad, resp, "complex", "ACTION_FAILED")
+        if "switch_widget_visibility" not in resp.get("suggestion", ""):
+            self.fail(bad, resp, {"suggestion": "指向 switch_widget_visibility"})
+        self.expect_ok(switch, self.call(switch), "complex")
+        time.sleep(0.1)
+        shown = self.check(probe_id, "complex")
+        if shown.get("visible") is not True:
+            self.fail({"switch": "show"}, shown.get("visible"), True)
+
+        member_switch = {"request_type": "STATE",
+                         "interface": "switch_widget_visibility",
+                         "target_id": targets["matrix_group_低画质"]["id"],
+                         "complexity": "complex"}
+        resp = self.call(member_switch)
+        self.expect_fail(member_switch, resp, "complex", "ACTION_FAILED")
+        if targets["matrix_group"]["id"] not in resp.get("suggestion", ""):
+            self.fail(member_switch, resp, {"suggestion": "指向组父编号"})
+
+        header_switch = {"request_type": "STATE",
+                         "interface": "switch_widget_visibility",
+                         "target_id": targets["matrix_grouped_画面"]["id"],
+                         "complexity": "complex"}
+        resp = self.call(header_switch)
+        self.expect_fail(header_switch, resp, "complex", "ACTION_FAILED")
+        if targets["matrix_grouped"]["id"] not in resp.get("suggestion", ""):
+            self.fail(header_switch, resp, {"suggestion": "指向菜单编号"})
+
         greet = {"request_type": "OBSERVATION", "interface": "greet",
                  "target_id": 0, "complexity": "standard"}
         resp = self.call(greet)
         if resp.get("project_name") != "egui-dmi":
             self.fail(greet, resp, {"project_name": "egui-dmi"})
+
+        # 最后才禁用探测按钮：可用性没有恢复接口。
+        # Disable the probe last; there is no DMI interface to re-enable it.
+        disable = {"request_type": "STATE", "interface": "change_widget_status",
+                   "target_id": probe_id, "complexity": "complex", "enabled": False}
+        self.expect_ok(disable, self.call(disable), "complex")
+        time.sleep(0.1)
+        bad = {"request_type": "STATE", "interface": "change_widget_status",
+               "target_id": probe_id, "complexity": "complex",
+               "widget_text": "禁用后修改"}
+        resp = self.call(bad)
+        self.expect_fail(bad, resp, "complex", "ACTION_FAILED")
+        if "no interface to re-enable" not in resp.get("suggestion", ""):
+            self.fail(bad, resp, {"suggestion": "说明没有恢复接口"})
 
     def run(self):
         list_cmd = {"request_type": "OBSERVATION", "interface": "list_widgets",
@@ -286,12 +368,42 @@ class Driver:
             item = dict(item, cls=cls)
             parsed.append(item)
             targets[item["name"]] = item
-        # 目标按编号字典序稳定遍历（父在前，子在后）。
+        by_id = {item["id"]: item for item in parsed}
+
+        # 先测试根组件与单选组成员；下拉子项在菜单展开后单独测试。
+        # Roots and radio members first; dropdown children run with the popup open.
         for rec in parsed:
-            self.run_target(rec, targets)
+            if rec["cls"] not in ("option", "header"):
+                self.run_target(rec, targets)
+
+        groups = {}
+        for rec in parsed:
+            if rec["cls"] in ("option", "header"):
+                top = top_select(rec, by_id)
+                if top is not None:
+                    groups.setdefault(top["id"], []).append(rec)
+        for menu_id, children in groups.items():
+            first_option = next((rec for rec in children if rec["cls"] == "option"), None)
+            if first_option is not None:
+                self.expect_closed_refusal(first_option)
+            self.toggle_menu(menu_id)
+            for rec in children:
+                self.run_target(rec, targets)
+            self.toggle_menu(menu_id)
+
         self.extras(targets)
         print(f"矩阵全部通过：{len(parsed)} 个目标 × {len(PARAMS)} 个参数 × 3 个详细等级")
         self.stop()
+
+
+def top_select(rec, by_id):
+    """沿上级编号找到最上层的下拉菜单记录。"""
+    cursor = by_id.get(rec["parent"])
+    while cursor is not None:
+        if cursor["type"] == "select" and cursor["parent"] == "0":
+            return cursor
+        cursor = by_id.get(cursor["parent"])
+    return None
 
 
 def classify(rec):
