@@ -85,8 +85,8 @@ pub fn check_widget_status(command: &DMICommand) -> String {
     status_response(command)
 }
 
-/// 按三个详细等级组装组件状态应答，OBSERVATION 与 ACCESS 共用。
-/// Shared status assembly used by both OBSERVATION and ACCESS replies.
+/// 按三个详细等级组装组件状态应答，只服务 OBSERVATION 请求。
+/// Status assembly for OBSERVATION requests across the three tiers.
 pub fn status_response(command: &DMICommand) -> String {
     let records = crate::ui::id::list_id();
     let Some(record) = records.iter().find(|record| record.id == command.target_id) else {

@@ -1,7 +1,6 @@
 //! 组件状态记录表：组件每帧写入当前状态，供读取接口查询。
 //! Observation store: widgets push per-frame state for read interfaces.
 
-use crate::dmi::access::{self, DMIAction};
 use crate::ui::id::DMIId;
 use egui::Response;
 use std::collections::HashMap;
@@ -110,13 +109,6 @@ impl DMIFlags {
             focused: response.has_focus(),
             changed: response.changed(),
         }
-    }
-
-    /// 合并虚拟动作产生的状态，虚拟点击与真实点击同等生效。
-    /// Merges virtual actions so simulated clicks equal real ones.
-    pub fn with_actions(mut self, actions: &[DMIAction]) -> Self {
-        self.clicked |= access::clicked_by_actions(actions);
-        self
     }
 }
 

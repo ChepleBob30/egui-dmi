@@ -1,7 +1,6 @@
 //! 运行时控制台：在终端输入和界面绘制循环之间传递命令。
 //! Runtime console: terminal JSON lines bridged to the UI frame loop.
 
-use crate::dmi::access;
 use crate::dmi::call::{self, DMIComplexity, DMIFailure, fail_response};
 use egui::{Context, Ui};
 use std::io::{Stdin, Write};
@@ -58,8 +57,8 @@ impl DMIConsole {
         Self { shared }
     }
 
-    /// 每帧绘制结束时调用：取出全部命令逐条执行，随后推进 Access 会话。
-    /// Frame-end pump: run queued commands, then advance access sessions.
+    /// 每帧绘制结束时调用：取出全部命令逐条执行，随后推进 State 等待表。
+    /// Frame-end pump: run queued commands, then advance the state wait table.
     pub fn pump(&self, ui: &mut Ui) {
         let batch: Vec<(String, Sender<String>)> = {
             let mut inbox = self
@@ -69,13 +68,16 @@ impl DMIConsole {
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             std::mem::take(&mut *inbox)
         };
+        let had_commands = !batch.is_empty();
         for (command, sender) in batch {
             call::execute(&command, sender);
         }
-        // 会话推进不受空队列影响：命令执行后仍需逐帧处理跨帧会话。
-        // Sessions advance every frame, even when no new command arrived.
-        access::step_sessions(ui.ctx());
+        // 等待表每帧检查超时；有命令时请求下一帧，保证可见性切换及时生效。
+        // The wait table checks timeouts; commands ask for the next repaint.
         crate::dmi::state::step_sessions();
+        if had_commands {
+            ui.ctx().request_repaint();
+        }
     }
 }
 

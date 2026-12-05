@@ -1,7 +1,6 @@
 //! 命令的统一接收与转发：解析命令、构造应答、按接口名调用实现。
 //! Unified command intake: contract types, parsing, tiered responses, calling.
 
-use crate::dmi::access;
 use crate::dmi::interface;
 use crate::dmi::state;
 use crate::ui::id::DMIId;
@@ -12,12 +11,10 @@ use std::sync::mpsc::Sender;
 // 请求契约 Command contract
 // ============================================================================
 
-/// 请求类型：DMI 接口三大类（ACCESS/STATE/OBSERVATION）。
-/// The three request kinds of the DMI interface taxonomy.
+/// 请求类型：直接设置状态与只读观察两类。
+/// The two request kinds: direct state changes and read-only observation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DMIRequestType {
-    /// 声明目标组件，导航与点击由 DMI 自动完成。 / Declare a target widget.
-    Access,
     /// 直接设置组件目标状态。 / Set widget state directly.
     State,
     /// 只读获取组件状态，不改动界面。 / Read state without touching the UI.
@@ -29,7 +26,6 @@ impl DMIRequestType {
     /// Parse the uppercase request kind; None when unknown.
     fn parse(text: &str) -> Option<Self> {
         match text {
-            "ACCESS" => Some(Self::Access),
             "STATE" => Some(Self::State),
             "OBSERVATION" => Some(Self::Observation),
             _ => None,
@@ -101,11 +97,11 @@ pub const COMMAND_JSON_INVALID: DMIFailure = DMIFailure {
     reason: "Command JSON invalid.",
     suggestion: "Send a full JSON object with request_type, interface, target_id, complexity.",
 };
-/// request_type 不是三类大写值之一。 / Unknown request type value.
+/// request_type 不是两类大写值之一。 / Unknown request type value.
 pub const REQUEST_TYPE_INVALID: DMIFailure = DMIFailure {
     code: "REQUEST_TYPE_INVALID",
     reason: "Request type unknown.",
-    suggestion: "Use ACCESS, STATE or OBSERVATION in uppercase.",
+    suggestion: "Use STATE or OBSERVATION in uppercase.",
 };
 /// complexity 字段存在但值非法。 / Complexity field present but invalid.
 pub const COMPLEXITY_INVALID: DMIFailure = DMIFailure {
@@ -123,13 +119,13 @@ pub const TARGET_ID_INVALID: DMIFailure = DMIFailure {
 pub const INTERFACE_NOT_FOUND: DMIFailure = DMIFailure {
     code: "INTERFACE_NOT_FOUND",
     reason: "Interface not found.",
-    suggestion: "Check available interfaces; greet is registered.",
+    suggestion: "Use greet, list_widgets, check_widget_status, change_widget_status or switch_widget_visibility.",
 };
 /// 接口不支持该请求类型。 / Interface does not support this request kind.
 pub const REQUEST_TYPE_UNSUPPORTED: DMIFailure = DMIFailure {
     code: "REQUEST_TYPE_UNSUPPORTED",
     reason: "Interface mode unsupported.",
-    suggestion: "Call greet with request_type OBSERVATION.",
+    suggestion: "Call this interface with its supported request type.",
 };
 /// 系统级接口只接受 0 号目标。 / System interfaces accept only target id zero.
 pub const TARGET_ID_MISMATCH: DMIFailure = DMIFailure {
@@ -137,8 +133,8 @@ pub const TARGET_ID_MISMATCH: DMIFailure = DMIFailure {
     reason: "Target id not accepted.",
     suggestion: "System interfaces take target id 0.",
 };
-/// 需要跨帧完成的请求类型只能通过运行时控制台通道使用。
-/// ACCESS spans frames, so it only runs through the runtime console.
+/// 需要跨帧完成的 State 请求只能通过运行时控制台通道使用。
+/// A state change that spans frames only runs through the runtime console.
 pub const RUNTIME_CHANNEL_REQUIRED: DMIFailure = DMIFailure {
     code: "RUNTIME_CHANNEL_REQUIRED",
     reason: "This request type requires the runtime console channel.",
@@ -295,15 +291,7 @@ fn respond(parsed: &DMICommand) -> String {
     match parsed.interface.as_str() {
         "greet" => interface::greet(parsed),
         "list_widgets" => interface::list_widgets(parsed),
-        "check_widget_status" => {
-            if parsed.request_type == DMIRequestType::Access {
-                // 同步入口无法跨帧推进会话，明确拒绝。
-                // The synchronous entry cannot span frames, so refuse.
-                fail_response(&RUNTIME_CHANNEL_REQUIRED, parsed.complexity)
-            } else {
-                interface::check_widget_status(parsed)
-            }
-        }
+        "check_widget_status" => interface::check_widget_status(parsed),
         "switch_widget_visibility" => interface::switch_widget_visibility(parsed),
         "change_widget_status" => {
             // STATE 需要组件在绘制时消费请求，同步入口无法等待。
@@ -320,8 +308,8 @@ fn respond(parsed: &DMICommand) -> String {
 
 /// 带回执通道的执行入口：控制台线程用它投递命令。
 /// Channel-aware entry used by the console reader thread.
-/// ACCESS 类型交给跨帧会话，其余类型当帧应答并立即送回。
-/// ACCESS hands off to the session runner; everything else replies now.
+/// 只有 change_widget_status 需要跨帧等待，其余命令当帧应答并立即送回。
+/// Only change_widget_status waits across frames; everything else replies now.
 pub fn execute(command: &str, reply: Sender<String>) {
     let parsed = match parse_command(command) {
         Ok(parsed) => parsed,
@@ -330,19 +318,12 @@ pub fn execute(command: &str, reply: Sender<String>) {
             return;
         }
     };
-    let cross_frame = match parsed.interface.as_str() {
-        "check_widget_status" => parsed.request_type == DMIRequestType::Access,
-        "change_widget_status" => parsed.request_type == DMIRequestType::State,
-        _ => false,
-    };
+    let cross_frame = parsed.interface == "change_widget_status"
+        && parsed.request_type == DMIRequestType::State;
     if cross_frame {
-        // 两类跨帧请求各自处理，校验失败会直接送回错误应答。
-        // Both cross-frame kinds answer validation failures on the channel.
-        if parsed.request_type == DMIRequestType::Access {
-            access::start_access(&parsed, Some(reply));
-        } else {
-            state::start_state(&parsed, reply);
-        }
+        // State 请求交给等待表，校验失败会直接送回错误应答。
+        // State requests go to the pending table and answer errors on the channel.
+        state::start_state(&parsed, reply);
         return;
     }
     let _ = reply.send(respond(&parsed));
@@ -396,16 +377,16 @@ mod tests {
         let complex = "{\"request_type\":\"OBSERVATION\",\"interface\":\"unknown_one\",\"target_id\":0,\"complexity\":\"complex\"}";
         assert_eq!(
             call_dmi(complex),
-            "{\"result\":\"FAILED\",\"error_code\":\"INTERFACE_NOT_FOUND\",\"reason\":\"Interface not found.\",\"suggestion\":\"Check available interfaces; greet is registered.\"}"
+            "{\"result\":\"FAILED\",\"error_code\":\"INTERFACE_NOT_FOUND\",\"reason\":\"Interface not found.\",\"suggestion\":\"Use greet, list_widgets, check_widget_status, change_widget_status or switch_widget_visibility.\"}"
         );
     }
 
-    /// 同步入口 call_dmi 拒绝 ACCESS 请求，返回 ACCESS_REQUIRES_RUNTIME。
-    /// The synchronous entry refuses ACCESS with a dedicated code.
+    /// 同步入口 call_dmi 拒绝需要跨帧的 change_widget_status。
+    /// The synchronous entry refuses the frame-spanning state change.
     #[test]
-    fn hardcoded_access_is_refused() {
+    fn hardcoded_state_change_is_refused() {
         let response = call_dmi(
-            "{\"request_type\":\"ACCESS\",\"interface\":\"check_widget_status\",\"target_id\":0,\"complexity\":\"standard\"}",
+            "{\"request_type\":\"STATE\",\"interface\":\"change_widget_status\",\"target_id\":1,\"complexity\":\"standard\"}",
         );
         assert!(response.contains("RUNTIME_CHANNEL_REQUIRED"), "{response}");
     }
@@ -423,8 +404,10 @@ mod tests {
         assert!(bad_tier.contains("COMPLEXITY_INVALID"));
         let wrong_target = call_dmi(&greet_command("OBSERVATION", "1.2", "complex"));
         assert!(wrong_target.contains("TARGET_ID_MISMATCH"));
-        let access_greet = call_dmi(&greet_command("ACCESS", "0", "complex"));
-        assert!(access_greet.contains("REQUEST_TYPE_UNSUPPORTED"));
+        let removed_access = call_dmi(&greet_command("ACCESS", "0", "complex"));
+        assert!(removed_access.contains("REQUEST_TYPE_INVALID"), "{removed_access}");
+        let state_greet = call_dmi(&greet_command("STATE", "0", "complex"));
+        assert!(state_greet.contains("REQUEST_TYPE_UNSUPPORTED"), "{state_greet}");
     }
 
     /// target_id 形态约定：数字单级小数、字符串多级路径、超限拒绝。

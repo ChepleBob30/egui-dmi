@@ -403,7 +403,6 @@ mod tests {
                 let _ = crate::ui::DMICheckbox::new(&mut checked, "状态测试")
                     .dmi_name("case_state_check")
                     .show(ui);
-                crate::dmi::access::step_sessions(ui.ctx());
                 step_sessions();
                 if !started
                     && let Some(target) = id::id_by_name("case_state_check")
@@ -461,7 +460,6 @@ mod tests {
                 if update.clicked {
                     counter += 1;
                 }
-                crate::dmi::access::step_sessions(ui.ctx());
                 step_sessions();
                 if !started
                     && let Some(target) = id::id_by_name("case_trigger_button")
@@ -501,6 +499,62 @@ mod tests {
         assert_eq!(response, "{\"result\":\"OK\"}");
     }
 
+    /// STATE 对复选框的 clicked 触发等价于一次真实点击，只翻转一次。
+    /// A checkbox click trigger flips the binding exactly once.
+    #[test]
+    fn state_clicked_flips_checkbox_once() {
+        let _guard = crate::dmi::session_test_lock()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let ctx = egui::Context::default();
+        crate::ui::design::DesignLanguages::install(&ctx);
+        let mut checked = false;
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let mut started = false;
+        let mut response = String::new();
+        for _frame in 0..30 {
+            let mut done = false;
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let _ = crate::ui::DMICheckbox::new(&mut checked, "点击测试")
+                    .dmi_name("case_click_checkbox")
+                    .show(ui);
+                step_sessions();
+                if !started
+                    && let Some(target) = id::id_by_name("case_click_checkbox")
+                {
+                    start_state(
+                        &command_for(
+                            target,
+                            &[("clicked", Value::from(true))],
+                            DMIComplexity::Complex,
+                        ),
+                        sender.clone(),
+                    );
+                    started = true;
+                }
+                if let Ok(text) = receiver.try_recv() {
+                    response = text;
+                    done = true;
+                }
+            });
+            output.textures_delta.clear();
+            if done {
+                break;
+            }
+        }
+        assert!(checked, "clicked 触发应翻转绑定值");
+        assert_eq!(response, "{\"result\":\"OK\"}");
+        for _frame in 0..3 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let _ = crate::ui::DMICheckbox::new(&mut checked, "点击测试")
+                    .dmi_name("case_click_checkbox")
+                    .show(ui);
+            });
+            output.textures_delta.clear();
+        }
+        assert!(checked, "后续帧不应重复翻转");
+    }
+
     /// STATE 触发关闭状态下拉子项的 clicked：直接点选写回，返回值携带子项编号。
     /// STATE clicked picks a closed option; the update carries the child id.
     #[test]
@@ -526,7 +580,6 @@ mod tests {
                 if update.changed {
                     picked_id = update.id.to_string();
                 }
-                crate::dmi::access::step_sessions(ui.ctx());
                 step_sessions();
                 if !started
                     && let Some(parent) = id::id_by_name("case_sc_select")
@@ -577,7 +630,6 @@ mod tests {
                 let _ = crate::ui::DMISelect::grouped("sc_grp", &mut chosen, GROUPS)
                     .dmi_name("case_grp_current")
                     .show(ui);
-                crate::dmi::access::step_sessions(ui.ctx());
                 step_sessions();
                 if !started
                     && let Some(parent) = id::id_by_name("case_grp_current")
@@ -630,7 +682,6 @@ mod tests {
                         selected = option.to_owned();
                     }
                 }
-                crate::dmi::access::step_sessions(ui.ctx());
                 step_sessions();
                 if !started
                     && let Some(parent) = id::id_by_name("case_parent_radio")
@@ -668,7 +719,6 @@ mod tests {
                         selected = option.to_owned();
                     }
                 }
-                crate::dmi::access::step_sessions(ui.ctx());
                 step_sessions();
             });
             output.textures_delta.clear();
@@ -696,7 +746,6 @@ mod tests {
                 let _ = crate::ui::DMISelect::new("st_sel", &mut current, &options)
                     .dmi_name("case_state_select")
                     .show(ui);
-                crate::dmi::access::step_sessions(ui.ctx());
                 step_sessions();
                 if !started
                     && let Some(target) = id::id_by_name("case_state_select")

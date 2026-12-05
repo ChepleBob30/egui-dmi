@@ -168,17 +168,14 @@ impl std::fmt::Display for DMIRecord {
 // 持久注册表 Persistent registry
 // ============================================================================
 
-/// 进程内长期保存的注册表：条目、名称对应表、位置表、版本与副本。
-/// Process-lifetime registry: records, name map, location map, revision, copy.
+/// 进程内长期保存的注册表：条目、名称对应表、版本与副本。
+/// Process-lifetime registry: records, name map, revision and snapshot.
 struct DMIRegistry {
     /// 全部条目，按分配顺序。 / All records in allocation order.
     records: Vec<DMIRecord>,
     /// 名称 → DMI 编号（名称是唯一身份键，严格声明制）。
     /// Name to DMI id; the name is the only identity key.
     reused: HashMap<String, DMIId>,
-    /// 编号到最近一次 egui 身份的对应表，每次登记都会更新。
-    /// DMI id to last seen egui id; refreshed per call without table growth.
-    located: HashMap<DMIId, Id>,
     /// 下一个可用的主编号，从 1 开始，0 已留给系统。 / Major allocator starting at one.
     next_major: u32,
     /// 父号 → 已分配子号计数。 / Parent to issued child counter.
@@ -195,7 +192,6 @@ impl Default for DMIRegistry {
         Self {
             records: Vec::new(),
             reused: HashMap::new(),
-            located: HashMap::new(),
             next_major: 1,
             minor_counters: HashMap::new(),
             revision: 0,
@@ -205,11 +201,11 @@ impl Default for DMIRegistry {
 }
 
 impl DMIRegistry {
-    /// 登记或复用主编号；命中只刷新定位，绝不触碰条目列表。
-    /// Register or reuse; hits only refresh locating, never the table.
+    /// 登记或复用主编号；命中直接复用条目，绝不触碰条目列表。
+    /// Register or reuse; hits reuse the record without touching the table.
     fn allocate(
         &mut self,
-        egui_id: Id,
+        _egui_id: Id,
         kind: DMIWidgetKind,
         name: &str,
     ) -> DMIId {
@@ -219,7 +215,6 @@ impl DMIRegistry {
             return DMIId::SYSTEM;
         }
         if let Some(existing) = self.reused.get(name) {
-            self.located.insert(*existing, egui_id);
             return *existing;
         }
         let major = self.next_major;
@@ -232,7 +227,6 @@ impl DMIRegistry {
             name: name.to_owned(),
         });
         self.reused.insert(name.to_owned(), new_id);
-        self.located.insert(new_id, egui_id);
         new_id
     }
 
@@ -240,7 +234,7 @@ impl DMIRegistry {
     /// Allocates dotted child ids under a parent; name key prevents repeats.
     fn allocate_child(
         &mut self,
-        egui_id: Id,
+        _egui_id: Id,
         kind: DMIWidgetKind,
         name: &str,
         parent: DMIId,
@@ -254,7 +248,6 @@ impl DMIRegistry {
             return DMIId::SYSTEM;
         }
         if let Some(existing) = self.reused.get(name) {
-            self.located.insert(*existing, egui_id);
             return *existing;
         }
         let counter = self.minor_counters.entry(parent).or_insert(0);
@@ -272,7 +265,6 @@ impl DMIRegistry {
             name: name.to_owned(),
         });
         self.reused.insert(name.to_owned(), new_id);
-        self.located.insert(new_id, egui_id);
         new_id
     }
 
@@ -299,20 +291,21 @@ fn with_registry<R>(action: impl FnOnce(&mut DMIRegistry) -> R) -> R {
 }
 
 /// 登记根组件：名称为空即拒绝（返回 SYSTEM，不写入条目）。
+/// egui 身份参数保留用于统一调用形状，当前不再保存位置。
 /// Registers a root widget; an empty name is refused outright.
-pub fn allocate(egui_id: Id, kind: DMIWidgetKind, name: &str) -> DMIId {
-    with_registry(|registry| registry.allocate(egui_id, kind, name))
+pub fn allocate(_egui_id: Id, kind: DMIWidgetKind, name: &str) -> DMIId {
+    with_registry(|registry| registry.allocate(_egui_id, kind, name))
 }
 
 /// 登记子组件：父编号必须已在注册表中，否则拒绝。
 /// Registers a child; the parent id must already exist in the registry.
 pub fn allocate_child(
-    egui_id: Id,
+    _egui_id: Id,
     kind: DMIWidgetKind,
     name: &str,
     parent: DMIId,
 ) -> DMIId {
-    with_registry(|registry| registry.allocate_child(egui_id, kind, name, parent))
+    with_registry(|registry| registry.allocate_child(_egui_id, kind, name, parent))
 }
 
 /// 按名称查询已登记的编号，供组件在绘制开始时定位自己的编号。
@@ -330,12 +323,6 @@ pub fn name_of(dmi_id: DMIId) -> Option<String> {
             .find(|record| record.id == dmi_id)
             .map(|record| record.name.clone())
     })
-}
-
-/// 按编号查询最近一次出现的 egui 身份。
-/// Latest egui id seen for this DMI id, the locating channel.
-pub fn locate(dmi_id: DMIId) -> Option<Id> {
-    with_registry(|registry| registry.located.get(&dmi_id).copied())
 }
 
 /// 条目版本号：仅新登记时变化，供 UI 判断是否需要重建列表。
@@ -381,7 +368,6 @@ mod tests {
         let red = allocate(shared_egui_id, DMIWidgetKind::Button, "case_names_red");
         let blue = allocate(shared_egui_id, DMIWidgetKind::Button, "case_names_blue");
         assert_ne!(red, blue, "命名不同必须额外分配");
-        assert_eq!(locate(blue), Some(shared_egui_id));
     }
 
     /// 同名登记十次，即使 egui 身份变化也只产生一条记录。

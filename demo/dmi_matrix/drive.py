@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """DMI 矩阵驱动脚本：逐目标、逐参数、逐详细等级执行 查询-修改-复查。
-预期规则来自 build_docs/blueprint/dmi_phase7.md 第 3、4 节。
+预期规则来自 build_docs/blueprint/dmi_supplement_phase1.md。
 第一条不匹配立即打印诊断并以退出码 1 停止。"""
 import json
 import os
@@ -244,7 +244,7 @@ class Driver:
                     self.expect_ok(again, self.call(again), tier)
 
     def extras(self, targets):
-        """附加抽查：空参数、未知编号、类型反例、无子编号、已删参数、ACCESS。"""
+        """附加抽查：空参数、未知编号、类型反例、无子编号、已删参数。"""
         ok = {"request_type": "STATE", "interface": "change_widget_status",
               "target_id": targets["matrix_button"]["id"], "complexity": "standard"}
         self.expect_ok(ok, self.call(ok), "standard")
@@ -267,18 +267,6 @@ class Driver:
         child = {"request_type": "OBSERVATION", "interface": "check_widget_status",
                  "target_id": "8.1", "complexity": "simple"}
         self.expect_fail(child, self.call(child), "simple", "TARGET_ID_INVALID")
-        # 9.1.2 = 画面组的第二个选项"柔和"：从收起状态逐层左键触及并点选。
-        # 9.1.2 is option 柔和: reach it from a closed popup and pick it.
-        acc = {"request_type": "ACCESS", "interface": "check_widget_status",
-               "target_id": "9.1.2", "complexity": "complex"}
-        resp = self.call(acc)
-        if resp.get("result") != "OK" or resp.get("widget_name") != "matrix_grouped_画面_柔和":
-            self.fail(acc, resp, {"result": "OK", "widget_name": "matrix_grouped_画面_柔和"})
-        if resp.get("visible") is not True or resp.get("widget_type") != "select":
-            self.fail(acc, resp, {"visible": True, "widget_type": "select"})
-        grp = self.check(targets["matrix_grouped"]["id"], "standard")
-        if grp.get("current") != "柔和":
-            self.fail({"access effect": "9.1.2"}, grp.get("current"), "柔和")
         greet = {"request_type": "OBSERVATION", "interface": "greet",
                  "target_id": 0, "complexity": "standard"}
         resp = self.call(greet)

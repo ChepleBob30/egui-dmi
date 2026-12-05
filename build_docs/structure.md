@@ -31,11 +31,11 @@ egui-dmi/
 │   │   └── widgets.rs             # 七种封装组件（单文件）：
 │   │                              #   组件通过 dmi_name 方法声明注册名称，未声明名称的组件不注册；
 │   │                              #   show() 结束时把组件当前状态写入 dmi/observe.rs 的记录表；
-│   │                              #   show() 中消费虚拟动作，虚拟点击与真实点击同等生效；
 │   │                              #   show() 中消费 State 请求：按每个组件自己的受理表校验
 │   │                              #     （表外参数一律 ARGUMENT_NOT_FOUND），
 │   │                              #     校验通过后写绑定值或覆盖表；
 │   │                              #   clicked/changed 参数按一次性触发处理；
+│   │                              #   复选框的 clicked 触发由组件自己翻转绑定值；
 │   │                              #   DMIUpdate 是纯数据返回值 {id, clicked, changed}，
 │   │                              #     egui 的 Response 不会传出 show()；
 │   │                              #   DMIButton 自行绘制，支持主要、次要、危险、文字四种样式；
@@ -58,8 +58,8 @@ egui-dmi/
 │       │                          #     按 interface 字段转发给对应的接口实现函数）。
 │       ├── interface.rs           # 各接口的具体实现：greet（自检问候）、
 │       │                          #   list_widgets（枚举注册表全部条目，供测试脚本发现编号）、
-│       │                          #   check_widget_status（读取组件当前状态，
-│       │                          #   与 ACCESS 会话共用同一份应答组装函数），
+│       │                          #   check_widget_status（按三个详细等级读取组件
+│       │                          #   当前状态与状态记录），
 │       │                          #   以及 switch_widget_visibility（切换目标自身的
 │       │                          #   visible 参数，当帧完成，单选组成员与下拉组头
 │       │                          #   会指向它们的上级）。
@@ -68,10 +68,6 @@ egui-dmi/
 │       │                          #   同一时间只处理一条命令；每条命令有专属的返回通道
 │       │                          #     （为它单独创建的 mpsc 发送端与接收端）；
 │       │                          #   超过 10 秒没有结果时返回 CONSOLE_TIMEOUT。
-│       ├── access.rs              # Access 跨帧会话：虚拟动作队列（post_action/take_actions）
-│       │                          #   与会话推进（start_access/step_sessions），
-│       │                          #   沿上级编号链从根到叶逐层左键点击，
-│       │                          #   触及目标后返回状态应答。
 │       ├── state.rs               # State 请求处理：等待表、按组件受理表的参数校验
 │       │                          #   （名称、档位、类型）、写入分派（绑定变量、覆盖表、
 │       │                          #   一次性触发）与超时；
@@ -120,6 +116,9 @@ egui-dmi/
 
 ## 变更记录说明
 
+- 2026-12-05：移除 Access 类型接口：删除 `src/dmi/access.rs`、`DMIAction`、
+  虚拟动作队列、`DMIFlags::with_actions` 与只为 Access 服务的编号定位能力；
+  请求类型只剩 STATE 与 OBSERVATION；复选框的 clicked 触发改由组件自己翻转绑定值。
 - 2026-12-05：新增 `switch_widget_visibility` 接口：STATE 类型，只接收四个基本字段，
   切换目标自身的 `visible` 覆盖值并在当帧返回；单选组成员与下拉组头会拒绝，
   并建议改为对组父编号或菜单调用。

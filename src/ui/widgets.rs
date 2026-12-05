@@ -1,7 +1,6 @@
 //! DMI 组件：对 egui 基础控件的声明式封装，统一颜色与圆角风格。
 //! DMI widgets: declarative wrappers over egui base widgets.
 
-use crate::dmi::access;
 use crate::dmi::observe::{self, DMIBasics, DMIFlags, DMIWidgetSnapshot};
 use crate::dmi::state;
 use crate::dmi::widgets as state_overrides;
@@ -377,7 +376,6 @@ impl<'a> DMIButton<'a> {
         } else {
             response
         };
-        let actions = access::take_actions(response.id);
         let hovered = response.hovered();
         // 状态优先级：禁用 > 按下 > 悬停 > 常态。
         // State priority: disabled > pressed > hover > idle.
@@ -429,14 +427,14 @@ impl<'a> DMIButton<'a> {
             response.request_focus();
         }
         let mut basics = DMIBasics::Button { text };
-        let mut flags = DMIFlags::from_response(&response, enabled).with_actions(&actions);
+        let mut flags = DMIFlags::from_response(&response, enabled);
         flags.clicked |= trigger_click;
         flags.changed |= trigger_changed;
         let rect = observe::response_rect(&response);
         let mut visible = response.visible();
         state_overrides::merge_into(dmi_id, &mut basics, &mut flags, &mut visible);
         observe::observe(dmi_id, DMIWidgetSnapshot { basics, flags, rect, visible });
-        let clicked = response.clicked() || access::clicked_by_actions(&actions) || trigger_click;
+        let clicked = response.clicked() || trigger_click;
         DMIUpdate::new(dmi_id, clicked, clicked)
     }
 }
@@ -551,7 +549,6 @@ impl<'a> DMILabel<'a> {
         };
         // 匿名标签不登记：显示文本频繁变动，登记会反哺编号表自我增长。
         // Unnamed labels skip registration to stop registry self-amplification.
-        let _actions = access::take_actions(response.id);
         let dmi_id = register(response.id, DMIWidgetKind::Label, &self.dmi_name);
         handle_state(dmi_id, &LABEL_ARGS, |_, _| true, |_, _| {});
         let mut basics = DMIBasics::Label {
@@ -673,10 +670,6 @@ impl<'a> DMITextInput<'a> {
             .stroke(Stroke::new(1.0, tokens.colors.separator))
             .corner_radius(tokens.spacing.corner(tokens.spacing.radius_sm));
         let response = ui.add(edit.frame(frame));
-        let actions = access::take_actions(response.id);
-        if access::clicked_by_actions(&actions) {
-            response.request_focus();
-        }
         let dmi_id = register(response.id, DMIWidgetKind::TextInput, &self.dmi_name);
         let (trigger_click, trigger_changed) = handle_state(
             dmi_id,
@@ -696,7 +689,7 @@ impl<'a> DMITextInput<'a> {
             placeholder: self.placeholder.clone(),
             password: self.password,
         };
-        let mut flags = DMIFlags::from_response(&response, enabled).with_actions(&actions);
+        let mut flags = DMIFlags::from_response(&response, enabled);
         flags.clicked |= trigger_click;
         flags.changed |= trigger_changed;
         let rect = observe::response_rect(&response);
@@ -796,11 +789,6 @@ impl<'a> DMICheckbox<'a> {
             Some(hover_text) => response.on_hover_text(hover_text.clone()),
             None => response,
         };
-        let actions = access::take_actions(response.id);
-        let virtual_flip = enabled && access::clicked_by_actions(&actions);
-        if virtual_flip {
-            *self.checked = !*self.checked;
-        }
         let dmi_id = register(response.id, DMIWidgetKind::Checkbox, &self.dmi_name);
         let (trigger_click, trigger_changed) = handle_state(
             dmi_id,
@@ -815,19 +803,25 @@ impl<'a> DMICheckbox<'a> {
         if focus_requested(dmi_id) {
             response.request_focus();
         }
+        // clicked 触发等价于一次真实点击：没有虚拟动作后由组件自己翻转。
+        // A click trigger flips the binding now that virtual actions are gone.
+        let trigger_flip = trigger_click && !response.changed();
+        if trigger_flip {
+            *self.checked = !*self.checked;
+        }
         let mut basics = DMIBasics::Checkbox {
             text: label,
             checked: *self.checked,
         };
-        let mut flags = DMIFlags::from_response(&response, enabled).with_actions(&actions);
+        let mut flags = DMIFlags::from_response(&response, enabled);
         flags.clicked |= trigger_click;
-        flags.changed |= trigger_changed;
+        flags.changed |= trigger_changed || trigger_flip;
         let rect = observe::response_rect(&response);
         let mut visible = response.visible();
         state_overrides::merge_into(dmi_id, &mut basics, &mut flags, &mut visible);
         observe::observe(dmi_id, DMIWidgetSnapshot { basics, flags, rect, visible });
-        let clicked = response.clicked() || virtual_flip || trigger_click;
-        let changed = response.changed() || virtual_flip || trigger_changed;
+        let clicked = response.clicked() || trigger_click;
+        let changed = response.changed() || trigger_flip || trigger_changed;
         DMIUpdate::new(dmi_id, clicked, changed)
     }
 }
@@ -935,8 +929,7 @@ impl<'a> DMIRadio<'a> {
         let label = text_effective(known_id, self.text);
         let radio = RadioButton::new(selected_now, label.as_str());
         let response = ui.add_enabled(enabled, radio);
-        let actions = access::take_actions(response.id);
-        let clicked = response.clicked() || (enabled && access::clicked_by_actions(&actions));
+        let clicked = response.clicked();
         let dmi_id = register(response.id, DMIWidgetKind::Radio, &self.dmi_name);
         let (trigger_click, trigger_changed) =
             handle_state(dmi_id, &RADIO_ARGS, |_, _| true, |_, _| {});
@@ -947,7 +940,7 @@ impl<'a> DMIRadio<'a> {
             text: label,
             selected: selected_now,
         };
-        let mut flags = DMIFlags::from_response(&response, enabled).with_actions(&actions);
+        let mut flags = DMIFlags::from_response(&response, enabled);
         flags.clicked |= trigger_click;
         flags.changed |= trigger_changed;
         let rect = observe::response_rect(&response);
@@ -995,7 +988,6 @@ impl<'a> DMIRadio<'a> {
         let selected_now = bound.as_str() == self.text;
         let radio = RadioButton::new(selected_now, label.as_str());
         let response = ui.add_enabled(parent_enabled, radio);
-        let actions = access::take_actions(response.id);
         let parent_id = id::allocate(response.id, DMIWidgetKind::Radio, &group_name);
         let dmi_id =
             id::allocate_child(response.id, DMIWidgetKind::Radio, &child_name, parent_id);
@@ -1007,15 +999,12 @@ impl<'a> DMIRadio<'a> {
         if focus_requested(dmi_id) {
             response.request_focus();
         }
-        let clicked = response.clicked()
-            || (parent_enabled && access::clicked_by_actions(&actions))
-            || trigger_click;
+        let clicked = response.clicked() || trigger_click;
         if clicked {
             *bound = self.text.to_owned();
         }
         let mut basics = DMIBasics::OptionItem { text: label };
-        let mut flags =
-            DMIFlags::from_response(&response, parent_enabled).with_actions(&actions);
+        let mut flags = DMIFlags::from_response(&response, parent_enabled);
         flags.changed |= trigger_changed;
         let rect = observe::response_rect(&response);
         let mut visible = response.visible();
@@ -1196,9 +1185,8 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
         // 先收集登记所需信息：组头与选项的名称和 egui 身份。
         // Collected for registration: group headers and options with slot info.
         let base_name = self.dmi_name.clone().unwrap_or_default();
-        let mut drawn_groups: Vec<(String, String, Response, Vec<access::DMIAction>)> = Vec::new();
+        let mut drawn_groups: Vec<(String, String, Response)> = Vec::new();
         let mut drawn_options: Vec<(Option<usize>, String, String, bool, Response)> = Vec::new();
-        let mut virtual_pick = false;
         let outer = ui.add_enabled_ui(enabled, |ui| {
             combo.show_ui(ui, |ui| {
                 if self.groups.is_empty() {
@@ -1210,10 +1198,7 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                             &option.to_string(),
                             option_selected,
                         );
-                        let option_actions = access::take_actions(option_response.id);
-                        let real_click = option_response.clicked();
-                        let option_clicked =
-                            real_click || access::clicked_by_actions(&option_actions);
+                        let option_clicked = option_response.clicked();
                         drawn_options.push((
                             None,
                             option.to_string(),
@@ -1223,9 +1208,6 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                         ));
                         if option_clicked {
                             picked = Some(option.clone());
-                            if !real_click {
-                                virtual_pick = true;
-                            }
                         }
                     }
                 } else {
@@ -1233,12 +1215,10 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                     {
                         let (header_shown, header) =
                             header_row(ui, &base_name, group_name);
-                        let header_actions = access::take_actions(header.id);
                         drawn_groups.push((
                             (*group_name).to_owned(),
                             header_shown,
                             header,
-                            header_actions,
                         ));
                         for option in *group_options {
                             let option_selected = option == self.current;
@@ -1248,10 +1228,7 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                                 &option.to_string(),
                                 option_selected,
                             );
-                            let option_actions = access::take_actions(option_response.id);
-                            let real_click = option_response.clicked();
-                            let option_clicked =
-                                real_click || access::clicked_by_actions(&option_actions);
+                            let option_clicked = option_response.clicked();
                             drawn_options.push((
                                 Some(group_index),
                                 option.to_string(),
@@ -1261,9 +1238,6 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                             ));
                             if option_clicked {
                                 picked = Some(option.clone());
-                                if !real_click {
-                                    virtual_pick = true;
-                                }
                             }
                         }
                     }
@@ -1272,17 +1246,6 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
             })
         });
         let inner = outer.inner;
-        let actions = access::take_actions(inner.response.id);
-        if self.enabled && access::clicked_by_actions(&actions) {
-            // 虚拟点击切换弹出层开合，与真人点击使用同一状态机制。
-            // Virtual clicks toggle the popup through egui's own state.
-            egui::Popup::toggle_id(ui.ctx(), inner.response.id.with("popup"));
-        }
-        if virtual_pick {
-            // 虚拟点选后收起弹出层，等价于真人点选后的自动收起。
-            // Close the popup after a simulated pick, like a real click.
-            egui::Popup::close_all(ui.ctx());
-        }
         let dmi_id = register(inner.response.id, DMIWidgetKind::Select, &self.dmi_name);
         let (trigger_click, trigger_changed) = handle_state(
             dmi_id,
@@ -1316,12 +1279,9 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
         if focus_requested(dmi_id) {
             inner.response.request_focus();
         }
-        let clicked = inner.response.clicked()
-            || access::clicked_by_actions(&actions)
-            || trigger_click;
+        let clicked = inner.response.clicked() || trigger_click;
         // 子项提前登记：独立编号或分组模式下，全部选项与组头每帧登记。
-        // 未绘制的登记为标记不可见的状态记录，并照常处理 State 请求，
-        // 所以弹出层关闭时子项也能被定位与点选。
+        // 未绘制的登记为标记不可见的状态记录，并照常处理 State 请求。
         // Children are registered every frame; undrawn ones keep invisible
         // snapshot records and still handle state requests when closed.
         let mut child_ids: std::collections::HashMap<String, DMIId> = std::collections::HashMap::new();
@@ -1445,7 +1405,7 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
         // Drawn children re-register with real response ids, updating locating.
         if self.individual_ids || !self.groups.is_empty() {
             let base_name = id::name_of(dmi_id).unwrap_or_default();
-            for (group_name, header_shown, header, header_actions) in &drawn_groups {
+            for (group_name, header_shown, header) in &drawn_groups {
                 let group_full = format!("{base_name}_{}", sanitize_name(group_name));
                 let header_id = id::allocate_child(
                     header.id,
@@ -1456,8 +1416,7 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                 let mut basics = DMIBasics::OptionItem {
                     text: header_shown.clone(),
                 };
-                let mut flags =
-                    DMIFlags::from_response(header, enabled).with_actions(header_actions);
+                let mut flags = DMIFlags::from_response(header, enabled);
                 let rect = observe::response_rect(header);
                 let mut visible = header.visible();
                 state_overrides::merge_into(header_id, &mut basics, &mut flags, &mut visible);
@@ -1501,8 +1460,7 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
             current: self.current.to_string(),
             options: self.option_texts(),
         };
-        let mut flags =
-            DMIFlags::from_response(&inner.response, enabled).with_actions(&actions);
+        let mut flags = DMIFlags::from_response(&inner.response, enabled);
         flags.clicked |= trigger_click;
         flags.changed |= trigger_changed;
         let rect = observe::response_rect(&inner.response);
@@ -1617,10 +1575,6 @@ impl<'a, Value: Numeric> DMISlider<'a, Value> {
             Some(hover_text) => response.on_hover_text(hover_text.clone()),
             None => response,
         };
-        let actions = access::take_actions(response.id);
-        if access::clicked_by_actions(&actions) {
-            response.request_focus();
-        }
         let dmi_id = register(response.id, DMIWidgetKind::Slider, &self.dmi_name);
         let (trigger_click, trigger_changed) = handle_state(
             dmi_id,
@@ -1641,14 +1595,14 @@ impl<'a, Value: Numeric> DMISlider<'a, Value> {
             minimum: range_start,
             maximum: range_end,
         };
-        let mut flags = DMIFlags::from_response(&response, enabled).with_actions(&actions);
+        let mut flags = DMIFlags::from_response(&response, enabled);
         flags.clicked |= trigger_click;
         flags.changed |= trigger_changed;
         let rect = observe::response_rect(&response);
         let mut visible = response.visible();
         state_overrides::merge_into(dmi_id, &mut basics, &mut flags, &mut visible);
         observe::observe(dmi_id, DMIWidgetSnapshot { basics, flags, rect, visible });
-        let clicked = response.clicked() || access::clicked_by_actions(&actions) || trigger_click;
+        let clicked = response.clicked() || trigger_click;
         DMIUpdate::new(dmi_id, clicked, response.changed() || trigger_changed)
     }
 }

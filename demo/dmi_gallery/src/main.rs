@@ -98,7 +98,7 @@ impl GalleryApp {
                 .map(str::to_owned)
                 .to_vec(),
             probe_request_type: "OBSERVATION".to_owned(),
-            probe_request_type_options: ["OBSERVATION", "ACCESS", "STATE"]
+            probe_request_type_options: ["OBSERVATION", "STATE"]
                 .map(str::to_owned)
                 .to_vec(),
             probe_complexity: "standard".to_owned(),
