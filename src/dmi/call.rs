@@ -233,9 +233,11 @@ pub fn fail_response_dynamic(
 ) -> String {
     let mut object = Map::new();
     object.insert("result".to_owned(), Value::String("FAILED".to_owned()));
+    // 错误码从 simple 档开始输出，保证最简应答也能判断失败类型。
+    // The error code appears from the simple tier so failures stay identifiable.
+    object.insert("error_code".to_owned(), Value::String(code.to_owned()));
     if complexity >= DMIComplexity::Standard {
         object.insert("reason".to_owned(), Value::String(reason));
-        object.insert("error_code".to_owned(), Value::String(code.to_owned()));
     }
     if complexity >= DMIComplexity::Complex {
         object.insert("suggestion".to_owned(), Value::String(suggestion));
@@ -254,16 +256,16 @@ pub fn ok_response(pairs: Vec<(String, Value)>) -> String {
     Value::Object(object).to_string()
 }
 
-/// 失败应答分层：simple 仅 result；standard 加 reason 与 error_code；
-/// complex 再加 suggestion（严格按计划文档 §2.4）。
-/// Tiered failures: simple result only, standard adds reason and code,
-/// complex adds the suggestion.
+/// 失败应答分层：simple 输出 result 与 error_code；standard 追加 reason；
+/// complex 再追加 suggestion。
+/// Tiered failures: simple carries result and error_code, standard adds the
+/// reason, and complex adds the suggestion.
 pub fn fail_response(failure: &DMIFailure, complexity: DMIComplexity) -> String {
     let mut object = Map::new();
     object.insert("result".to_owned(), Value::String("FAILED".to_owned()));
+    object.insert("error_code".to_owned(), Value::String(failure.code.to_owned()));
     if complexity >= DMIComplexity::Standard {
         object.insert("reason".to_owned(), Value::String(failure.reason.to_owned()));
-        object.insert("error_code".to_owned(), Value::String(failure.code.to_owned()));
     }
     if complexity >= DMIComplexity::Complex {
         object.insert("suggestion".to_owned(), Value::String(failure.suggestion.to_owned()));
@@ -374,23 +376,27 @@ mod tests {
         );
     }
 
-    /// 失败分层裁剪：simple 仅 result，standard 带原因与码，complex 带建议。
-    /// Failure tiering truncates fields exactly as the plan prescribes.
+    /// 失败分层：simple 带错误码，standard 加原因，complex 再加建议。
+    /// Failure tiers add the error code, then the reason, then the suggestion.
     #[test]
     fn failure_tiers_are_truncated_by_complexity() {
         // 只有能解析的命令才逐级增加字段；解析失败统一按 standard。
         // Simple truncation applies to parsed commands only.
         let unknown_simple = "{\"request_type\":\"OBSERVATION\",\"interface\":\"unknown_one\",\"target_id\":0,\"complexity\":\"simple\"}";
-        assert_eq!(call_dmi(unknown_simple), "{\"result\":\"FAILED\"}");
+        assert_eq!(
+            call_dmi(unknown_simple),
+            "{\"result\":\"FAILED\",\"error_code\":\"INTERFACE_NOT_FOUND\"}"
+        );
         let standard = "{\"request_type\":\"OBSERVATION\",\"interface\":\"unknown_one\",\"target_id\":0,\"complexity\":\"standard\"}";
         assert_eq!(
             call_dmi(standard),
-            "{\"result\":\"FAILED\",\"reason\":\"Interface not found.\",\"error_code\":\"INTERFACE_NOT_FOUND\"}"
+            "{\"result\":\"FAILED\",\"error_code\":\"INTERFACE_NOT_FOUND\",\"reason\":\"Interface not found.\"}"
         );
         let complex = "{\"request_type\":\"OBSERVATION\",\"interface\":\"unknown_one\",\"target_id\":0,\"complexity\":\"complex\"}";
-        let response = call_dmi(complex);
-        assert!(response.contains("\"suggestion\""), "complex 档必须带建议");
-        assert!(response.starts_with("{\"result\":\"FAILED\""), "result 必须首位");
+        assert_eq!(
+            call_dmi(complex),
+            "{\"result\":\"FAILED\",\"error_code\":\"INTERFACE_NOT_FOUND\",\"reason\":\"Interface not found.\",\"suggestion\":\"Check available interfaces; greet is registered.\"}"
+        );
     }
 
     /// 同步入口 call_dmi 拒绝 ACCESS 请求，返回 ACCESS_REQUIRES_RUNTIME。

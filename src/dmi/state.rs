@@ -332,9 +332,12 @@ mod tests {
             sender,
         );
         assert!(take_validated(target, &[CHECKED_ARG]).is_none());
-        // simple 档的失败应答只含 result 字段，错误码按分层规则不输出。
-        // Simple-tier failures carry only the result field.
-        assert_eq!(receiver.recv().unwrap(), "{\"result\":\"FAILED\"}");
+        // simple 档的失败应答带 result 与 error_code，不输出原因与建议。
+        // Simple-tier failures carry result and error_code only.
+        assert_eq!(
+            receiver.recv().unwrap(),
+            "{\"result\":\"FAILED\",\"error_code\":\"STATE_DENIED\"}"
+        );
     }
 
     /// 未登记目标回 TARGET_ID_INVALID；空参数立即回 OK。

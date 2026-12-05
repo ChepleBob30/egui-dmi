@@ -52,6 +52,8 @@ egui-dmi/
 │       ├── call.rs                # 命令的统一接收与转发：
 │       │                          #   DMICommand 等命令契约类型；命令字符串的解析与校验；
 │       │                          #   按 simple、standard、complex 三个详细等级构造应答；
+│       │                          #   失败应答从 simple 档开始带 error_code，
+│       │                          #     standard 档追加 reason，complex 档追加 suggestion；
 │       │                          #   公开入口 call_dmi 函数（接收完整 JSON 命令字符串，
 │       │                          #     按 interface 字段转发给对应的接口实现函数）。
 │       ├── interface.rs           # 各接口的具体实现：greet（自检问候）、
@@ -115,6 +117,9 @@ egui-dmi/
 
 ## 变更记录说明
 
+- 2026-12-05：失败应答改为新分层：simple 档输出 `result` 与 `error_code`，
+  standard 档追加 `reason`，complex 档追加 `suggestion`；成功应答不变。
+  本次只完成 DMI 补充计划的第 1 步，其余接口改动尚未开始。
 - 2026-11-29：接口简化重构：删除 `UIEntry` 与 function 机制（登记只要求名称，
   ACCESS 一律左键点击）；参数词汇表删除 `hovered`、`pressed`、`rect` 的写入口
   与 `widget_function` 输出；子项与孙项不再显示 `selected`；单选组改为

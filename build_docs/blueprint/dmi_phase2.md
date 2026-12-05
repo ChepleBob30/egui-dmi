@@ -1,231 +1,136 @@
-# DMI Phase 2 蓝图：统一调用接口、greet 示例与 DMIUpdate 纯数据化（硬编码调用）
+# DMI 编号机制升级蓝图：两级 DMIId → 任意深度小数路径
 
-依据：`build_docs/plan/dmi.md` §2.1、§2.2（仅硬编码）、§2.3、§2.4；
-用户已批准六项决定：失败分层严格按 §2.4；greet 拒绝非 0 号；complexity 非法即失败；
-入口签名 `&str -> String`；文件切分为 call.rs（接口总调用区）+ interface.rs（各接口具体实现区），
-不使用 mod.rs；扩展 demo 内容。
-范围纪律：本阶段只交付 `call_dmi` 统一入口、`greet` 一个接口、`DMIUpdate` 去 Response 化；
-运行时控制台、Rules 抽象层、ACCESS/STATE 语义、组件寻址接口留待后续阶段。
+依据：`build_docs/plan/dmi.md` §1.2（子组件编号）与 Phase 2 评审中用户问题 1
+（"Select 这类组件是否可能出现子组件套子组件"）。
+范围纪律：本蓝图只做 `ui/id.rs` 编号表示与发号机制的升级契约；
+是否在本阶段落地嵌套实例（分组下拉）仍待裁决 A/B，不在本文范围；
+`DMICommand.payload` 透传修订属 dmi_phase2.md，亦不在本文范围。
 
 ---
 
-## 1. 文件结构
+## 1. 动机与现状判定
 
-```text
-src/
-├── lib.rs                # 追加 pub mod dmi;
-├── dmi.rs                # 模块根（约10行）：声明子模块 + 再导出 call_dmi 与契约类型。
-│                         #   现行 Rust 风格弃用 mod.rs，根文件与目录并存；
-│                         #   实现代码全部位于 src/dmi/ 目录，满足 plan §2.1。
-└── dmi/
-    ├── call.rs           # 接口总调用区：命令契约类型、解析、应答构造器、分发器 call_dmi。
-    └── interface.rs      # 各接口具体实现区：greet 实现；后续接口在本文件分区追加或另立文件。
-```
+- 现契约 `DMIId { major: u32, minor: u32 }` 只能表达两层（`1`、`1.2`）；
+- 当前七个组件内不存在"子组件套子组件"的真实场景（Select 弹出项、Radio 组成员均为叶子）；
+- 分组下拉（组为子 `1.1`、组内选项为孙 `1.1.1`）、子菜单、容器类组件在路线图上必然出现；
+- 结论：机制先行升级，实例随第一个容器组件自然落地。升级必须满足：
+  向后兼容（现有两级号是新表示的 depth≤1 特例）、热路径零分配（allocate 每帧执行）、
+  reuse 键语义不变（名称仍是身份，深度只是坐标）。
 
-依赖追加：`serde_json = { version = "1", features = ["preserve_order"] }`
-（preserve_order 保证应答键序按插入输出、`result` 恒在首位；serde_json 与 indexmap
-均已在本地 crates 缓存，无离线构建风险）。
+## 2. 新契约（ui/id.rs）
 
-## 2. 契约定义（call.rs）
-
-### 2.1 请求侧类型
+### 2.1 DMIId 表示
 
 ```rust
-/// 请求类型：DMI 接口三大类（§2.3 语义）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DMIRequestType { Access, State, Observation }
+/// 小数路径最大深度：支持 1.2.3.4 四级嵌套。 / Maximum dotted path depth.
+pub const DMI_MAX_DEPTH: usize = 4;
 
-/// 返回值细节档位：simple < standard < complex（§1.1，有序可比）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum DMIComplexity { Simple, Standard, Complex }
-
-/// 一条已解析的 DMI 调用命令。
-#[derive(Debug, Clone, PartialEq)]
-pub struct DMICommand {
-    pub request_type: DMIRequestType,   // "ACCESS"/"STATE"/"OBSERVATION"（大写）
-    pub interface: String,              // 接口名，如 "greet"
-    pub target_id: DMIId,               // 数字或字符串：0→SYSTEM，1.2→{1,2}
-    pub complexity: DMIComplexity,      // "simple"/"standard"/"complex"（小写）
+/// DMI 编号：主号 + 小数路径。depth 为 minors 的有效长度。
+/// DMI identifier: major plus dotted path; depth is the valid minors length.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct DMIId {
+    /// 主编号（0 为系统保留）。 / Major number (0 reserved for system).
+    pub major: u32,
+    /// 小数路径，仅前 depth 项有效。 / Dotted path, first `depth` entries valid.
+    pub minors: [u32; DMI_MAX_DEPTH],
+    /// 小数层数 0..=DMI_MAX_DEPTH。 / Number of dotted levels.
+    pub depth: u8,
 }
 ```
 
-解析入口（私有，公开面只有 `call_dmi`）：
+选型论证：定长数组 + 深度计数，而非 `Vec<u32>`/`SmallVec`——
+`DMIId` 必须保持 `Copy + Hash + Ord`（它是 `minor_counters`、`located` 的键，
+每帧 `allocate` 热路径），定长数组无堆分配、无容量分支，24 字节可接受；
+深度上限 4 层对 UI 组件树（下拉→分组→子项→子子项）留有余量，超限显式拒绝而非截断。
+
+### 2.2 方法契约（旧 → 新）
 
 ```rust
-/// JSON 字符串 → 命令；字段缺失/类型不符 → COMMAND_JSON_INVALID；
-/// request_type 非三类大写值 → REQUEST_TYPE_INVALID；
-/// complexity 字段存在但值非法 → COMPLEXITY_INVALID（决定3：不做宽容缺省）。
-/// 签名：fn parse_command(raw: &str) -> Result<DMICommand, DMIFailure>
-```
-
-`target_id` 解析：接受 JSON 数字（`0`、`1.2`、`1.25`）或字符串（`"1.2"`、`"1.2.5"`）；
-实现走"字符串化后按小数点拆分"，避免 f64 减法精度问题。形态约定（编号机制升级后，
-见 `dmi_phase2_id.md`）：**数字形态只表达一级小数**，小数位数字整体作为该层数值
-（`1.25` 即 `1.25` 号，不是 `1.2.5`）；**两级及以上小数必须使用点分字符串**
-（`"1.2.5"`），总层数不得超过 `DMI_MAX_DEPTH`。非法形态（超层数、非数字段、负数）
-报 `TARGET_ID_INVALID`。函数 `parse_target_id(&serde_json::Value) -> Option<DMIId>`
-置于 call.rs，多级 `DMIId` 表示本身由 `ui/id.rs` 定义。
-
-### 2.2 应答侧构造（集中两个函数，禁止散落拼串）
-
-```rust
-/// 成功应答：键值对按传入顺序写入，result 恒首位。
-/// 签名：fn ok_response(pairs: Vec<(String, serde_json::Value)>) -> String
-
-/// 失败应答：按命令档位裁剪字段（见 2.4）。
-/// 签名：fn fail_response(failure: &DMIFailure, complexity: DMIComplexity) -> String
-
-/// 失败描述：错误码 + 完整句失败原因 + 修复建议。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DMIFailure {
-    pub code: &'static str,        // 如 "INTERFACE_NOT_FOUND"
-    pub reason: &'static str,      // 如 "Interface not found."
-    pub suggestion: &'static str,  // 如 "Check the interface name against list_id output."
+impl DMIId {
+    /// 系统保留 0 号：major=0, depth=0。 / Reserved system id.
+    pub const SYSTEM: Self;
+    /// 主号构造（depth=0）。 / Root constructor.
+    pub const fn new(major: u32) -> Self;
+    /// 是否系统保留号。语义不变。 / Reserved check, unchanged.
+    pub const fn is_system(self) -> bool;
+    /// 是否根号（原 minor==0 判定的替代）。 / Root check, replaces minor==0.
+    pub const fn is_root(self) -> bool;
+    /// 追加一级小数：1.2 → 1.2.3；满深度返回 None。
+    /// Append one dotted level; None when DMI_MAX_DEPTH reached.
+    pub const fn child(self, minor: u32) -> Option<DMIId>;
+    /// 第 index 层小数（越界返回 0）。 / Dotted component at index.
+    pub const fn level(self, index: usize) -> u32;
 }
+/// "1" / "1.2" / "1.2.3"，与 JSON target_id 字符串形态一致。
+impl std::fmt::Display for DMIId;
+/// 主号便捷构造不变。 / Root-from-u32 unchanged.
+impl From<u32> for DMIId;
 ```
 
-### 2.3 错误码总表（本阶段全部错误类型）
+破坏性变更说明：字段 `minor` 删除，改用 `depth`/`level(0)`；
+调用点仅 `widgets.rs` 测试两处（`record.id.minor == 0` → `is_root()`，
+`minors` 收集 → `level(0)`）与本文 §5 测试改写，库内其余逻辑不直接触碰 minor 字段。
 
-| code | reason | 触发条件 | suggestion（complex 档附带） |
-| --- | --- | --- | --- |
-| COMMAND_JSON_INVALID | Command JSON invalid. | 非法 JSON / 缺字段 / 类型不符 | Send a full JSON object with request_type, interface, target_id, complexity. |
-| REQUEST_TYPE_INVALID | Request type unknown. | request_type 非三类大写值 | Use ACCESS, STATE or OBSERVATION in uppercase. |
-| COMPLEXITY_INVALID | Complexity value invalid. | complexity 字段存在但值非法 | Use simple, standard or complex in lowercase. |
-| TARGET_ID_INVALID | Target id invalid. | target_id 无法解析为编号 | Use an integer or dotted id such as 0 or 1.2. |
-| INTERFACE_NOT_FOUND | Interface not found. | interface 无匹配实现 | Check available interfaces; greet is registered. |
-| REQUEST_TYPE_UNSUPPORTED | Interface mode unsupported. | 对 greet 使用 ACCESS/STATE | Call greet with request_type OBSERVATION. |
-| TARGET_ID_MISMATCH | Target id not accepted. | greet 收到非 0 号（决定2） | System interfaces take target id 0. |
+### 2.3 发号机制（注册表侧）
 
-### 2.4 失败应答分层（决定1：严格按 §2.4 原文）
+- `minor_counters: HashMap<DMIId, u32>` **无需改动**：本就以任意 `DMIId` 为键，
+  父号是 `1` 还是 `1.1` 都独立计数——递归发号天然成立；
+- `allocate_child` 唯一改动：`parent.child(counter)` 现为 `Option`，
+  满深度（第 5 层请求）时**拒绝入表**，返回 `DMIId::SYSTEM` 哨兵并 `debug_assert`；
+  该路径在 4 层上限内不可达，属防御性边界（与错误码分层一致：宁可显式拒绝，不可静默截断）；
+- `ReuseKey`、`reused`、`located`、`push_record`、`revision`、`snapshot`、
+  `list_id`、`name_of`、`locate`、`registry_revision` 全部签名与语义不变；
+- 祖孙关系表达：`DMIRecord.parent` 指向直接父号，编号路径前缀与 parent 字段两处一致
+  （`1.1.1` 的 parent 是 `1.1`），遍历任意子树可由 parent 链或路径前缀双通道完成。
 
-| 输入 complexity | FAILED 应答字段 |
+### 2.4 嵌套命名约定（为 B 方案预留，不实现）
+
+若落地分组下拉：组登记 `"{父名}_{组名}"` → `1.1`；
+组内选项登记 `"{父名}_{组名}_{选项名}"` → `1.1.1`；
+命名继续承担身份（reuse 键），深度只是坐标——机制与命名法解耦，
+任何容器组件接入时只需遵守"父全名 + '_' + 本项名"的拼接式，无需再改 id.rs。
+
+## 3. dmi 层（Phase 2）联动
+
+- `parse_target_id` 规则补充：JSON 数字最多表达一级小数（`1.2`）；
+  **两级及以上小数必须使用字符串形态**（`"1.1.1"`），数字 `1.1.1` 本身不是合法 JSON；
+  解析实现按 '.' 拆分，段数超过 `DMI_MAX_DEPTH` 报 `TARGET_ID_INVALID`；
+- `greet` 只认 `SYSTEM`，不受本次升级影响。
+
+## 4. 迁移清单（批准后执行）
+
+| 位置 | 改动 |
 | --- | --- |
-| simple | 仅 `{"result":"FAILED"}`（standard 及更高才附带失败原因） |
-| standard | + `reason` + `error_code` |
-| complex | 再 + `suggestion` |
+| `ui/id.rs` | DMIId 表示与 2.2 方法；`allocate_child` 的 Option 分支；测试改写（§5） |
+| `ui/widgets.rs` | 仅测试两处 minor 判定的替代；组件逻辑零改动（allocate/allocate_child 签名不变） |
+| `docs/id-system.md` | §2.1 DMIId 契约表、§3.3 子号描述、§6 实例追加三层示例 |
+| `build_docs/blueprint/dmi_phase2.md` | §2.1 target_id 解析补"多级用字符串"一条 |
+| changelog/structure | 常规两件套 |
 
-命令解析失败时无法得知请求档位，统一按 **standard** 输出（错误可被模型读到，
-又不至于给非法输入编造 complex 内容）；该兜底在文档与代码注释中双重标注。
+## 5. 测试计划
 
-### 2.5 分发器（唯一公开入口，决定4）
+1. 构造与显示：`new(1).child(2).unwrap().child(3).unwrap()` → Display `"1.2.3"`；
+   `is_root`/`level`/`is_system` 边界；
+2. 三层发号链：`allocate` 父 `1` → `allocate_child` 子 `1.1` →
+   对 `1.1` 再 `allocate_child` 得 `1.1.1`、`1.1.2`；断言 parent 字段链、
+   重复登记复用不增长（沿用名称键）；
+3. 深度上限：对 `1.1.1.1` 请求子号 → 返回 `SYSTEM` 且不入表（release 行为，
+   debug 下断言可控）；
+4. 键行为：`DMIId` 作 `HashMap` 键的 Hash/Ord 一致性（数组尾部零值不参与 Ord？——
+   Ord 按 (major, minors, depth) 元组序，比较前按 depth 截断，测试固化该语义）；
+5. 回归：现有 `child_ids_follow_parent`、`radio_group_registers_parent_and_children`、
+   `frames_do_not_grow_registry`、dmi 相关断言全部在新表示下通过。
 
-```rust
-/// DMI 统一调用入口：接收完整 JSON 字符串，返回应答 JSON 字符串。
-/// The single DMI entry point: JSON in, JSON out.
-pub fn call_dmi(command: &str) -> String
-```
-
-流程：`parse_command` → 失败按 2.4 兜底档位回 FAILED；成功则
-`match command.interface.as_str()` 分发：`"greet" => interface::greet(&command)`；
-`_ => INTERFACE_NOT_FOUND`。后续接口 = match 增一行 + interface.rs 增一个函数，
-分发器与契约层不再变动。
-
-## 3. greet 接口（interface.rs，§2.4 行为表）
-
-```rust
-/// greet 的 OBSERVATION 实现：系统级欢迎与自检信息，target_id 固定 0。
-/// 校验顺序：request_type 必须 OBSERVATION → target_id 必须 SYSTEM → 按档位组装。
-pub fn greet(command: &DMICommand) -> String
-```
-
-| complexity | 成功应答 |
-| --- | --- |
-| simple | `{"result":"OK","greet_text":"hello."}` |
-| standard | `{"result":"OK","greet_text":"hello, egui.","project_name":"egui-dmi"}` |
-| complex | `{"result":"OK","greet_text":"hello, egui-dmi.","project_name":"egui-dmi","dependencies":"egui 0.37.0"}` |
-
-数据来源：`project_name` 用编译期 `env!("CARGO_PKG_NAME")`；
-`dependencies` 用常量字符串（硬编码调用阶段不做运行时依赖枚举）。
-"取不到值"类分支（如 PROJECT_NAME_NOT_FOUND）在编译期常量实现下不可达，
-错误码语义保留给后续真实接口，不为其编写死代码。
-
-## 4. DMIUpdate 纯数据化重构（widgets.rs，替换 Response）
-
-### 4.1 新契约
-
-```rust
-/// 组件 show() 的统一返回：纯 DMI 数据记录，不再携带 egui::Response。
-/// Shared widget return as pure DMI data; the egui Response stays inside show().
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DMIUpdate {
-    /// 组件 DMI 编号（JSON target_id 来源）。 / DMI id, the JSON target_id source.
-    pub id: DMIId,
-    /// 本次交互是否被点击。 / Whether the widget was clicked this frame.
-    pub clicked: bool,
-    /// 本次交互是否改变了绑定数据。 / Whether bound data changed this frame.
-    pub changed: bool,
-}
-
-impl DMIUpdate {
-    /// 由编号与两个状态位构造。 / Build from id and the two state flags.
-    pub fn new(id: DMIId, clicked: bool, changed: bool) -> Self
-    /// 从 egui 响应提取状态位（show() 内部私有转换，出口不外泄 Response）。
-    /// Private helper: extracts flags before the response is dropped.
-    fn from_parts(id: DMIId, response: &egui::Response) -> Self
-}
-```
-
-访问方式由方法调用改为直接字段（`update.clicked` / `update.changed`），
-旧 `clicked()/changed()` 方法删除——调用点仅 demo 与测试，改动清单见 4.3。
-
-### 4.2 设计论证（为何无实现问题）
-
-- 七个组件在 `show()` 内部使用 Response 的三处场景——tooltip 链式挂载、
-  按钮四态着色（hovered/is_pointer_button_down_on）、登记用 `response.id`——
-  全部发生在构造返回值之前，出口只需带走布尔结果；
-- `DMISelect` 原本携带弹出层 InnerResponse，同样在 show() 内消化完毕；
-- 纯数据记录可 Copy、可比对、可序列化，正是未来运行时调用把交互结果
-  转成 JSON 回传模型的形状；
-- 后续若需要 hovered/pressed/focused/rect 等更细状态，按接口需要增补字段即可，
-  测试项目不承担历史兼容负担。
-
-### 4.3 迁移清单
-
-- `widgets.rs`：DMIUpdate 结构体与构造器；七个 show() 尾部改为
-  `DMIUpdate::new(...)` / `from_parts(...)`；
-- `demo/dmi_gallery/src/main.rs`：`update.clicked()` → `update.clicked`，
-  `update.changed()` → `update.changed`（约 12 处）；
-- `widgets.rs` 内测试、`docs/design-system.md`、`docs/id-system.md` §4 同步措辞。
-
-## 5. demo 扩展（决定6：画廊新增 DMI 自检分区）
-
-`show_dmi_probe_section`（约 35 行）：
-
-- 三个按钮：`DMIButton::secondary("greet simple")` / `("greet standard")` /
-  `("greet complex")`，分别 `dmi_name("dmi_probe_simple"/"dmi_probe_standard"/"dmi_probe_complex")`，
-  点击时构造对应 JSON 字符串调用 `egui_dmi::dmi::call_dmi(...)`，
-  返回串写入状态字段 `probe_output: String` 并 push_log；
-- 第四个按钮 `("greet 非法请求")`（`dmi_name("dmi_probe_failure")`）发送
-  OBSERVATION 之外的 request_type，演示失败分层；
-- 输出区：`DMILabel::mono(&self.probe_output)`（匿名，不登记）实时显示最近一次应答；
-- 分区标题 `DMILabel::heading("DMI 自检（硬编码调用）").dmi_name("section_probe_label")`。
-
-该分区即 §2.2.1 硬编码调用的活体示例：按钮点击 = 代码内固定 JSON 调用。
-
-## 6. 测试计划
-
-1. greet × simple/standard/complex：字段集合与键序逐一对齐 §2.4 示例；
-2. 失败矩阵：非法 JSON、缺字段、小写 request_type、非法 complexity 值、
-   `target_id: 1.2` 对 greet、`"interface":"unknown_one"`、greet + ACCESS；
-   断言档位裁剪（simple 仅 result；standard 有 reason+error_code；complex 有 suggestion）
-   与解析失败的 standard 兜底；
-3. `parse_target_id` 对 0 / 1.2 / "1.2" / 1.25（单级 25）/ "1.2.5"（两级）/
-   "1.2.3.4.5"（超限）/ -1 / "abc" 的接受与拒绝；
-4. 应答键序：`result` 恒为第一键（preserve_order 生效）；
-5. DMIUpdate：`button_update_defaults_idle` 改字段断言；
-   新增 `dmi_update_is_pure_data`（Copy + PartialEq 可用，无 Response 字段泄漏编译验证）。
-
-## 7. 可能存在的问题与对策
+## 6. 风险与对策
 
 | 风险 | 对策 |
 | --- | --- |
-| JSON 数字 1.2 浮点精度 | 字符串化拆分小数点，限两位小数，不用 f64 减法 |
-| 键序不稳定影响断言 | preserve_order + 测试直接比对完整字符串 |
-| 解析失败时无档位信息 | 兜底 standard 输出并在注释与本文档标注 |
-| DMIUpdate 失去 Response 高级查询 | 按需增补布尔/几何字段（4.2），不回引 Response |
-| 后续接口膨胀 | match 一行 + interface.rs 一函数；契约层冻结 |
+| Ord 受 minors 尾部填充影响 | 比较逻辑以 depth 截断后逐段比较，测试固化 |
+| 数字 JSON 无法表达三层 | 字符串形态约定写入解析与文档（§3） |
+| 第 5 层静默错号 | 显式拒绝 + SYSTEM 哨兵 + debug_assert（§2.3） |
+| 表示变更波及历史编号 | 注册表纯内存、无持久化，零迁移成本 |
 
-## 8. 明确不做（本阶段纪律）
+## 7. 本蓝图不做
 
-运行时终端控制台与线程接入；Rules 抽象层与标签通道；ACCESS/STATE 实现；
-按 target_id 操作真实组件；greet 之外的接口；`src/dmi/` 读写编号注册表。
+分组下拉/子菜单等嵌套组件实例（待 A/B 裁决，B 选定后按 §2.4 命名法另行补契约）；
+`DMICommand.payload` 透传（属 dmi_phase2.md）；运行时控制台；ACCESS/STATE。
