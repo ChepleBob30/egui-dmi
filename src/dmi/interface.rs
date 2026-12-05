@@ -86,6 +86,8 @@ pub fn check_widget_status(command: &DMICommand) -> String {
 }
 
 /// 按三个详细等级组装组件状态应答，只服务 OBSERVATION 请求。
+/// simple 只含注册表四元组，standard 追加组件状态，
+/// complex 再追加可用、可见与交互标志。
 /// Status assembly for OBSERVATION requests across the three tiers.
 pub fn status_response(command: &DMICommand) -> String {
     let records = crate::ui::id::list_id();
@@ -96,12 +98,13 @@ pub fn status_response(command: &DMICommand) -> String {
         return fail_response(&TARGET_ID_INVALID, command.complexity);
     };
     let mut pairs = vec![
+        ("widget_id".to_owned(), Value::String(record.id.to_string())),
         ("widget_name".to_owned(), Value::String(record.name.clone())),
         ("widget_type".to_owned(), Value::String(record.kind.as_str().to_owned())),
-        ("widget_text".to_owned(), Value::String(snapshot.basics.widget_text())),
+        ("parent".to_owned(), Value::String(record.parent.to_string())),
     ];
     if command.complexity >= DMIComplexity::Standard {
-        pairs.push(("enabled".to_owned(), Value::Bool(snapshot.flags.enabled)));
+        pairs.push(("widget_text".to_owned(), Value::String(snapshot.basics.widget_text())));
         // 基本信息按组件类型追加：状态字段与候选、范围一并输出。
         // Type-specific state fields join the standard tier.
         match &snapshot.basics {
@@ -127,10 +130,11 @@ pub fn status_response(command: &DMICommand) -> String {
         }
     }
     if command.complexity >= DMIComplexity::Complex {
+        pairs.push(("enabled".to_owned(), Value::Bool(snapshot.flags.enabled)));
+        pairs.push(("visible".to_owned(), Value::Bool(snapshot.visible)));
         pairs.push(("clicked".to_owned(), Value::Bool(snapshot.flags.clicked)));
         pairs.push(("focused".to_owned(), Value::Bool(snapshot.flags.focused)));
         pairs.push(("changed".to_owned(), Value::Bool(snapshot.flags.changed)));
-        pairs.push(("visible".to_owned(), Value::Bool(snapshot.visible)));
     }
     ok_response(pairs)
 }

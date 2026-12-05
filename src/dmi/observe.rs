@@ -141,7 +141,7 @@ mod tests {
     use super::*;
     use crate::dmi::call_dmi;
     use crate::ui::design::DesignLanguages;
-    use crate::ui::DMIButton;
+    use crate::ui::{DMIButton, DMICheckbox, DMISelect};
     use egui::Id;
 
     /// 状态记录写入后读取一致，SYSTEM 编号被拒绝写入。
@@ -189,21 +189,71 @@ mod tests {
             record.id.major
         ));
         assert!(simple.starts_with("{\"result\":\"OK\""), "{simple}");
-        assert!(simple.contains("\"widget_name\":\"case_status_button\""));
-        assert!(simple.contains("\"widget_type\":\"button\""));
-        assert!(simple.contains("\"widget_text\":\"状态检查\""));
+        assert!(simple.contains("\"widget_id\":\""), "{simple}");
+        assert!(simple.contains("\"widget_name\":\"case_status_button\""), "{simple}");
+        assert!(simple.contains("\"widget_type\":\"button\""), "{simple}");
+        assert!(simple.contains("\"parent\":\"0\""), "{simple}");
+        assert!(!simple.contains("\"widget_text\""), "{simple}");
         let standard = call_dmi(&format!(
             "{{\"request_type\":\"OBSERVATION\",\"interface\":\"check_widget_status\",\"target_id\":{},\"complexity\":\"standard\"}}",
             record.id.major
         ));
-        assert!(standard.contains("\"enabled\":true"), "{standard}");
-        assert!(!standard.contains("\"widget_function\""), "{standard}");
+        assert!(standard.contains("\"widget_text\":\"状态检查\""), "{standard}");
+        assert!(!standard.contains("\"enabled\""), "{standard}");
         let complex = call_dmi(&format!(
             "{{\"request_type\":\"OBSERVATION\",\"interface\":\"check_widget_status\",\"target_id\":{},\"complexity\":\"complex\"}}",
             record.id.major
         ));
+        assert!(complex.contains("\"enabled\":true"), "{complex}");
         assert!(complex.contains("\"visible\":true"), "{complex}");
-        assert!(complex.contains("\"focused\""), "{complex}");
+        assert!(complex.contains("\"clicked\":false"), "{complex}");
+        assert!(complex.contains("\"focused\":false"), "{complex}");
+        assert!(complex.contains("\"changed\":false"), "{complex}");
+    }
+
+    /// standard 档按组件类型追加状态，simple 档不包含这些字段。
+    /// Standard adds type-specific fields that simple never contains.
+    #[test]
+    fn status_tiers_include_type_fields() {
+        let mut checked = false;
+        let mut current = "甲".to_owned();
+        let options = vec!["甲".to_owned(), "乙".to_owned()];
+        egui::__run_test_ui(|ui| {
+            DesignLanguages::install(ui.ctx());
+            let _ = DMICheckbox::new(&mut checked, "勾选")
+                .dmi_name("case_status_check")
+                .show(ui);
+            let _ = DMISelect::new("选择", &mut current, &options)
+                .dmi_name("case_status_select")
+                .show(ui);
+        });
+        let records = crate::ui::id::list_id();
+        let check = records
+            .iter()
+            .find(|record| record.name == "case_status_check")
+            .expect("复选框应已注册");
+        let simple = call_dmi(&format!(
+            "{{\"request_type\":\"OBSERVATION\",\"interface\":\"check_widget_status\",\"target_id\":{},\"complexity\":\"simple\"}}",
+            check.id.major
+        ));
+        assert!(!simple.contains("\"checked\""), "{simple}");
+        let standard = call_dmi(&format!(
+            "{{\"request_type\":\"OBSERVATION\",\"interface\":\"check_widget_status\",\"target_id\":{},\"complexity\":\"standard\"}}",
+            check.id.major
+        ));
+        assert!(standard.contains("\"widget_text\":\"勾选\""), "{standard}");
+        assert!(standard.contains("\"checked\":false"), "{standard}");
+
+        let select = records
+            .iter()
+            .find(|record| record.name == "case_status_select")
+            .expect("下拉菜单应已注册");
+        let standard = call_dmi(&format!(
+            "{{\"request_type\":\"OBSERVATION\",\"interface\":\"check_widget_status\",\"target_id\":{},\"complexity\":\"standard\"}}",
+            select.id.major
+        ));
+        assert!(standard.contains("\"current\":\"甲\""), "{standard}");
+        assert!(standard.contains("\"options\":[\"甲\",\"乙\"]"), "{standard}");
     }
 
     /// 只注册但从未绘制的编号，应答返回 TARGET_ID_INVALID。

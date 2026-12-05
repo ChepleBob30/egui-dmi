@@ -59,7 +59,9 @@ egui-dmi/
 │       ├── interface.rs           # 各接口的具体实现：greet（自检问候）、
 │       │                          #   list_widgets（枚举注册表全部条目，供测试脚本发现编号）、
 │       │                          #   check_widget_status（按三个详细等级读取组件
-│       │                          #   当前状态与状态记录），
+│       │                          #   状态：simple 只含注册表四元组，standard 追加
+│       │                          #   widget_text 与类型专属状态，complex 再追加
+│       │                          #   enabled、visible、clicked、focused、changed），
 │       │                          #   以及 switch_widget_visibility（切换目标自身的
 │       │                          #   visible 参数，当帧完成，单选组成员与下拉组头
 │       │                          #   会指向它们的上级）。
@@ -118,6 +120,9 @@ egui-dmi/
 
 ## 变更记录说明
 
+- 2026-12-05：状态查询改为新分层：simple 只输出 `widget_id`、`widget_name`、
+  `widget_type` 与 `parent`；standard 追加 `widget_text` 与类型专属状态；
+  complex 再追加 `enabled`、`visible`、`clicked`、`focused`、`changed`。
 - 2026-12-05：新增 State 可操作性检查：在写入前检查目标与上级的可见、可用状态，
   不可操作时返回带具体原因的 `ACTION_FAILED`；删除最低档位限制与 `STATE_DENIED`；
   参数错误改为带组件名称、参数名、候选值或类型说明的动态文案；
