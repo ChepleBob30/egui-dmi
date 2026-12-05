@@ -130,13 +130,6 @@ pub fn status_response(command: &DMICommand) -> String {
         pairs.push(("clicked".to_owned(), Value::Bool(snapshot.flags.clicked)));
         pairs.push(("focused".to_owned(), Value::Bool(snapshot.flags.focused)));
         pairs.push(("changed".to_owned(), Value::Bool(snapshot.flags.changed)));
-        let (x, y, width, height) = snapshot.rect;
-        let mut rect = Map::new();
-        rect.insert("x".to_owned(), Value::from(x));
-        rect.insert("y".to_owned(), Value::from(y));
-        rect.insert("w".to_owned(), Value::from(width));
-        rect.insert("h".to_owned(), Value::from(height));
-        pairs.push(("rect".to_owned(), Value::Object(rect)));
         pairs.push(("visible".to_owned(), Value::Bool(snapshot.visible)));
     }
     ok_response(pairs)

@@ -6,16 +6,14 @@ use egui::Response;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
-/// 组件当前状态记录：基本信息、交互状态、位置、是否可见。
-/// Per-widget observation: basics, availability flags, context geometry.
+/// 组件当前状态记录：基本信息、交互状态与是否可见。
+/// Per-widget observation: basics, availability flags and visibility.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DMIWidgetSnapshot {
     /// 类型专属基本信息。 / Type-specific basic information.
     pub basics: DMIBasics,
     /// 可用性位合集。 / Collected availability flags.
     pub flags: DMIFlags,
-    /// 上下文矩形 (x, y, w, h)。 / Context rect as (x, y, w, h).
-    pub rect: (f32, f32, f32, f32),
     /// 本帧是否可见。 / Whether visible this frame.
     pub visible: bool,
 }
@@ -112,12 +110,6 @@ impl DMIFlags {
     }
 }
 
-/// 响应矩形转 (x, y, w, h) 元组。 / Converts the response rect to a tuple.
-pub fn response_rect(response: &Response) -> (f32, f32, f32, f32) {
-    let rect = response.rect;
-    (rect.min.x, rect.min.y, rect.width(), rect.height())
-}
-
 /// 全局状态记录表；未注册组件（SYSTEM）的写入会被拒绝。
 /// Global state-record store; system ids are refused.
 static OBSERVE_STORE: OnceLock<Mutex<HashMap<DMIId, DMIWidgetSnapshot>>> = OnceLock::new();
@@ -169,7 +161,6 @@ mod tests {
                 focused: false,
                 changed: false,
             },
-            rect: (1.0, 2.0, 3.0, 4.0),
             visible: true,
         };
         observe(probe_id, snapshot.clone());
@@ -211,7 +202,6 @@ mod tests {
             "{{\"request_type\":\"OBSERVATION\",\"interface\":\"check_widget_status\",\"target_id\":{},\"complexity\":\"complex\"}}",
             record.id.major
         ));
-        assert!(complex.contains("\"rect\":{\"x\""), "{complex}");
         assert!(complex.contains("\"visible\":true"), "{complex}");
         assert!(complex.contains("\"focused\""), "{complex}");
     }

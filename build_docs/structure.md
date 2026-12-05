@@ -41,7 +41,7 @@ egui-dmi/
 │   │                              #   DMIButton 自行绘制，支持主要、次要、危险、文字四种样式；
 │   │                              #   DMISelect 支持选项独立编号与分组下拉（三层编号）；
 │   │                              #     子项与组头在每帧绘制开始时登记，未绘制项的状态记录
-│   │                              #     标记为不可见，收起状态下也能查询与修改；
+│   │                              #     标记为不可见，收起状态下也能查询状态；
 │   │                              #   DMIRadio 支持编入单选组（in_group 组绑定，
 │   │                              #     统一父编号加小数子编号）；
 │   │                              #     父编号聚合整组状态，current 直接写组绑定值；
@@ -69,16 +69,18 @@ egui-dmi/
 │       │                          #     （为它单独创建的 mpsc 发送端与接收端）；
 │       │                          #   超过 10 秒没有结果时返回 CONSOLE_TIMEOUT。
 │       ├── state.rs               # State 请求处理：等待表、按组件受理表的参数校验
-│       │                          #   （名称、档位、类型）、写入分派（绑定变量、覆盖表、
+│       │                          #   （名称与类型）、写入分派（绑定变量、覆盖表、
 │       │                          #   一次性触发）与超时；
-│       │                          #   对应错误 ARGUMENT_NOT_FOUND、ARGUMENT_INVALID、STATE_DENIED；
+│       │                          #   先做可操作性检查（DMIBlockCause），再校验参数；
+│       │                          #   对应错误 ACTION_FAILED、ARGUMENT_NOT_FOUND、
+│       │                          #   ARGUMENT_INVALID；
 │       │                          #   受理标准：写入必须产生真实效果（改变绘制、
 │       │                          #   改变交互判定、或让调用方逻辑执行一次）。
 │       ├── widgets.rs             # 组件状态覆盖表：DMI 写入的持续参数（widget_text、selected、
 │       │                          #   enabled、focused、visible），
 │       │                          #   组件绘制与状态记录都采用覆盖后的值。
 │       └── observe.rs             # 组件状态记录表：组件每帧绘制时把类型专属信息、
-│                                  #   交互状态、位置矩形和可见性写入此表；
+│                                  #   交互状态与可见性写入此表；
 │                                  #   读取类接口 check_widget_status 从这里取数据；
 │                                  #   未注册组件（编号为 SYSTEM）的写入会被拒绝。
 ├── demo/
@@ -116,6 +118,10 @@ egui-dmi/
 
 ## 变更记录说明
 
+- 2026-12-05：新增 State 可操作性检查：在写入前检查目标与上级的可见、可用状态，
+  不可操作时返回带具体原因的 `ACTION_FAILED`；删除最低档位限制与 `STATE_DENIED`；
+  参数错误改为带组件名称、参数名、候选值或类型说明的动态文案；
+  状态记录删除矩形字段。
 - 2026-12-05：移除 Access 类型接口：删除 `src/dmi/access.rs`、`DMIAction`、
   虚拟动作队列、`DMIFlags::with_actions` 与只为 Access 服务的编号定位能力；
   请求类型只剩 STATE 与 OBSERVATION；复选框的 clicked 触发改由组件自己翻转绑定值。
