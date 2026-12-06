@@ -13,26 +13,87 @@ import subprocess
 import sys
 import threading
 import time
+import tomllib
 from collections import deque
 from pathlib import Path
 from typing import Any, Deque, Optional
 
 SERVER_NAME = "dmi-terminal"
-SERVER_VERSION = "3.1.0"
+SERVER_VERSION = "3.2.0"
 DEFAULT_PROTOCOL = "2024-11-05"
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-# 一个 MCP 进程只接受这一种复杂度；由环境变量控制。
-# One MCP process accepts only this complexity, controlled by the environment.
-ALLOWED_COMPLEXITY = os.environ.get("DMI_COMPLEXITY", "complex").strip().lower()
+# 一个 MCP 进程只接受这一种复杂度；由环境变量控制，并支持热更新。
+# One MCP process accepts only this complexity; it can be reloaded at runtime.
+CONFIG_PATH = Path(os.environ.get("DMI_MCP_CONFIG", Path.home() / ".codex/config.toml"))
+SERVER_FILE = Path(__file__).resolve()
+RUNTIME_ENV: dict[str, str] = {
+    key: os.environ[key]
+    for key in ("DMI_MODEL_NAME", "DMI_COMPLEXITY")
+    if key in os.environ
+}
+ALLOWED_COMPLEXITY = RUNTIME_ENV.get("DMI_COMPLEXITY", "complex").strip().lower()
 if ALLOWED_COMPLEXITY not in {"simple", "standard", "complex"}:
     ALLOWED_COMPLEXITY = "complex"
+LAST_CONFIG_MTIME: Optional[int] = None
+
 
 def log(message: str) -> None:
     """把调试信息写入标准错误，避免污染 MCP 通道。"""
     sys.stderr.write(message + "\n")
     sys.stderr.flush()
+
+
+def refresh_environment() -> None:
+    """每次调用前重新读取 Codex 配置里的本服务环境变量。"""
+    global ALLOWED_COMPLEXITY, LAST_CONFIG_MTIME
+    try:
+        mtime = CONFIG_PATH.stat().st_mtime_ns
+    except OSError:
+        return
+    if LAST_CONFIG_MTIME == mtime:
+        return
+    LAST_CONFIG_MTIME = mtime
+    try:
+        with CONFIG_PATH.open("rb") as handle:
+            data = tomllib.load(handle)
+    except Exception as exc:
+        log(f"cannot read config {CONFIG_PATH}: {exc}")
+        return
+    servers = data.get("mcp_servers", {})
+    chosen = None
+    if isinstance(servers, dict):
+        for name, entry in servers.items():
+            if not isinstance(entry, dict):
+                continue
+            args = entry.get("args", [])
+            matches_file = False
+            if isinstance(args, list):
+                for argument in args:
+                    try:
+                        if Path(str(argument)).resolve() == SERVER_FILE:
+                            matches_file = True
+                            break
+                    except OSError:
+                        continue
+            if matches_file or name == os.environ.get("DMI_MCP_SERVER_NAME", "dmi_terminal"):
+                chosen = entry
+                break
+    if chosen is None:
+        return
+    env = chosen.get("env", {})
+    if not isinstance(env, dict):
+        return
+    RUNTIME_ENV.clear()
+    RUNTIME_ENV.update({str(key): str(value) for key, value in env.items()})
+    complexity = RUNTIME_ENV.get("DMI_COMPLEXITY", "complex").strip().lower()
+    if complexity not in {"simple", "standard", "complex"}:
+        complexity = "complex"
+    if complexity != ALLOWED_COMPLEXITY:
+        log(f"DMI_COMPLEXITY changed to {complexity}")
+    ALLOWED_COMPLEXITY = complexity
+    update_tool_description()
 
 
 class TerminalSession:
@@ -135,7 +196,9 @@ def tool_terminal_start(arguments: dict[str, Any]) -> str:
     script = PROJECT_ROOT / "tests/test_set.sh"
     if not script.is_file():
         raise RuntimeError("tests/test_set.sh not found")
+    refresh_environment()
     environment = os.environ.copy()
+    environment.update(RUNTIME_ENV)
     environment.setdefault("DMI_MODEL_NAME", "mcp-agent")
     environment.setdefault("DMI_SCORE_DIR", str(PROJECT_ROOT / "score"))
     SESSION = TerminalSession(["/bin/sh", str(script)], PROJECT_ROOT, environment)
@@ -179,6 +242,7 @@ def validate_command(command: Any) -> str:
 
 def tool_dmi_command(arguments: dict[str, Any]) -> str:
     """发送一条 DMI JSON 命令并等待一行应答。"""
+    refresh_environment()
     session = require_session()
     line = validate_command(arguments.get("command"))
     timeout_ms = int(arguments.get("timeout_ms", 15000))
@@ -265,6 +329,16 @@ def handle_call(message_id: Any, params: dict[str, Any]) -> dict[str, Any]:
         )
 
 
+def update_tool_description() -> None:
+    """刷新 dmi_command 描述中的复杂度。 / Refreshes the complexity in the tool text."""
+    for tool in TOOLS:
+        if tool["name"] == "dmi_command":
+            tool["description"] = (
+                "Send one DMI JSON command and return its response. "
+                f"Every command must use complexity={ALLOWED_COMPLEXITY}."
+            )
+
+
 def handle(message: dict[str, Any]) -> Optional[dict[str, Any]]:
     """处理一条 MCP 消息。 / Handles one MCP message."""
     if "id" not in message:
@@ -287,6 +361,7 @@ def handle(message: dict[str, Any]) -> Optional[dict[str, Any]]:
     if method == "ping":
         return response(message_id, {})
     if method == "tools/list":
+        refresh_environment()
         return response(message_id, {"tools": TOOLS})
     if method == "tools/call":
         return handle_call(message_id, params)

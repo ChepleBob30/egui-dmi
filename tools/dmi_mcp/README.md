@@ -7,7 +7,7 @@
 
 ## 安装
 
-不需要安装依赖，只需要 Python 3。
+不需要安装依赖，只需要 Python 3.11 或更高版本（用于读取 TOML 配置）。
 
 Codex 配置示例（`~/.codex/config.toml`）：
 
@@ -25,6 +25,22 @@ tool_timeout_sec = 120
   一个 MCP 进程只接受这一种复杂度；`dmi_command` 传入其他复杂度会被拒绝，
   命令不会发送给测试程序。
 - 成绩单写入项目根目录的 `score/<模型名>_score.md`。
+
+### 环境变量热更新
+
+MCP 服务会在每次 `tools/list`、`terminal_start` 与 `dmi_command` 前
+重新读取 `~/.codex/config.toml` 中本服务的 `env` 表。
+修改 `DMI_COMPLEXITY` 或 `DMI_MODEL_NAME` 后，不需要重启 Codex，
+下一次工具调用就会生效。
+
+服务通过以下条件找到自己的配置：
+
+- `args` 中包含本文件路径的 `[mcp_servers.*]` 条目；或
+- 名称等于 `DMI_MCP_SERVER_NAME`，默认 `dmi_terminal`。
+
+配置文件路径可以用 `DMI_MCP_CONFIG` 覆盖。
+注意：进程启动后，操作系统层面的环境变量不会再变化；
+热更新读取的是 Codex 配置文件里的 `env`。
 
 也可以用命令行添加：
 
