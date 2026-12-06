@@ -15,18 +15,21 @@ Codex 配置示例（`~/.codex/config.toml`）：
 [mcp_servers.dmi_terminal]
 command = "python3"
 args = ["/Users/cheplebob/Documents/Code/ChepleBob/egui-dmi/tools/dmi_mcp/server.py"]
-env = { DMI_MODEL_NAME = "deepseek-v4.1-flash-1017" }
+env = { DMI_MODEL_NAME = "deepseek-v4.1-flash-1017", DMI_COMPLEXITY = "complex" }
 startup_timeout_sec = 20
 tool_timeout_sec = 120
 ```
 
-`DMI_MODEL_NAME` 可选；不设置时使用 `mcp-agent`。
-成绩单写入项目根目录的 `score/<模型名>_score.md`。
+- `DMI_MODEL_NAME` 可选；不设置时使用 `mcp-agent`。
+- `DMI_COMPLEXITY` 可选，取 `simple`、`standard` 或 `complex`，默认 `complex`。
+  一个 MCP 进程只接受这一种复杂度；`dmi_command` 传入其他复杂度会被拒绝，
+  命令不会发送给测试程序。
+- 成绩单写入项目根目录的 `score/<模型名>_score.md`。
 
 也可以用命令行添加：
 
 ```sh
-codex mcp add dmi_terminal --env DMI_MODEL_NAME=deepseek-v4.1-flash-1017 -- python3 /Users/cheplebob/Documents/Code/ChepleBob/egui-dmi/tools/dmi_mcp/server.py
+codex mcp add dmi_terminal --env DMI_MODEL_NAME=deepseek-v4.1-flash-1017 --env DMI_COMPLEXITY=complex -- python3 /Users/cheplebob/Documents/Code/ChepleBob/egui-dmi/tools/dmi_mcp/server.py
 ```
 
 添加后重启 Codex，工具名通常带服务器前缀，例如
@@ -37,10 +40,12 @@ codex mcp add dmi_terminal --env DMI_MODEL_NAME=deepseek-v4.1-flash-1017 -- pyth
 | 工具 | 作用 |
 | --- | --- |
 | `terminal_start` | 无参数启动 `tests/test_set.sh` |
-| `dmi_command` | 发送一条 DMI JSON 命令并等待一行应答 |
+| `dmi_command` | 发送一条 DMI JSON 命令并等待一行应答；只接受 `DMI_COMPLEXITY` 指定的复杂度 |
 | `terminal_stop` | 终止整个测试流程并关闭会话 |
 
 同一时间只允许一个会话；不需要在题目之间停止，切题由程序负责。
+所有 `dmi_command` 必须带同一个 `complexity`，与 `DMI_COMPLEXITY` 一致，
+否则本服务会直接报错，不会把命令转给测试程序。
 
 ## 使用流程
 

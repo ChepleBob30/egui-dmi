@@ -18,10 +18,16 @@ from pathlib import Path
 from typing import Any, Deque, Optional
 
 SERVER_NAME = "dmi-terminal"
-SERVER_VERSION = "3.0.0"
+SERVER_VERSION = "3.1.0"
 DEFAULT_PROTOCOL = "2024-11-05"
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+# 一个 MCP 进程只接受这一种复杂度；由环境变量控制。
+# One MCP process accepts only this complexity, controlled by the environment.
+ALLOWED_COMPLEXITY = os.environ.get("DMI_COMPLEXITY", "complex").strip().lower()
+if ALLOWED_COMPLEXITY not in {"simple", "standard", "complex"}:
+    ALLOWED_COMPLEXITY = "complex"
 
 def log(message: str) -> None:
     """把调试信息写入标准错误，避免污染 MCP 通道。"""
@@ -143,16 +149,38 @@ def require_session() -> TerminalSession:
     return SESSION
 
 
+def validate_command(command: Any) -> str:
+    """检查复杂度并返回要发送的 JSON 行。 / Validates complexity and returns the line."""
+    if isinstance(command, str):
+        try:
+            parsed = json.loads(command)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(f"command must be valid JSON: {exc}") from exc
+    elif isinstance(command, dict):
+        parsed = command
+    elif isinstance(command, list):
+        parsed = command
+    else:
+        raise RuntimeError("command must be a JSON object or a string")
+    if not isinstance(parsed, dict):
+        raise RuntimeError("DMI command must be a JSON object")
+    complexity = parsed.get("complexity")
+    if not isinstance(complexity, str):
+        raise RuntimeError(
+            f"command must include complexity={ALLOWED_COMPLEXITY!r}"
+        )
+    if complexity != ALLOWED_COMPLEXITY:
+        raise RuntimeError(
+            f"rejected: complexity {complexity!r} does not match "
+            f"DMI_COMPLEXITY={ALLOWED_COMPLEXITY!r}"
+        )
+    return json.dumps(parsed, ensure_ascii=False, separators=(",", ":"))
+
+
 def tool_dmi_command(arguments: dict[str, Any]) -> str:
     """发送一条 DMI JSON 命令并等待一行应答。"""
     session = require_session()
-    command = arguments.get("command")
-    if isinstance(command, (dict, list)):
-        line = json.dumps(command, ensure_ascii=False, separators=(",", ":"))
-    elif isinstance(command, str):
-        line = command
-    else:
-        raise RuntimeError("command must be a JSON object or a string")
+    line = validate_command(arguments.get("command"))
     timeout_ms = int(arguments.get("timeout_ms", 15000))
     session.send(line)
     reply = session.read(timeout_ms / 1000.0)
@@ -180,7 +208,7 @@ TOOLS = [
     },
     {
         "name": "dmi_command",
-        "description": "Send one DMI JSON command to the running test program and return its response line.",
+        "description": f"Send one DMI JSON command and return its response. Every command must use complexity={ALLOWED_COMPLEXITY}.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -267,7 +295,7 @@ def handle(message: dict[str, Any]) -> Optional[dict[str, Any]]:
 
 def main() -> None:
     """标准输入循环；一行一条 JSON-RPC 消息。"""
-    log(f"{SERVER_NAME} {SERVER_VERSION} started")
+    log(f"{SERVER_NAME} {SERVER_VERSION} started; DMI_COMPLEXITY={ALLOWED_COMPLEXITY}")
     for raw in sys.stdin:
         raw = raw.strip()
         if not raw:
