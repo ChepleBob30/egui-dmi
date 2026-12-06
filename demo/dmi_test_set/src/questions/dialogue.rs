@@ -124,14 +124,6 @@ impl DialogueQuestion {
         }
     }
 
-    /// 状态标签文字。 / Text for the status label.
-    fn status_text(&self) -> String {
-        if self.stage >= QUESTIONS.len() {
-            "已完成".to_owned()
-        } else {
-            String::new()
-        }
-    }
 }
 
 impl TestQuestion for DialogueQuestion {
@@ -214,10 +206,6 @@ impl TestQuestion for DialogueQuestion {
                     self.send();
                 }
             });
-            let status = self.status_text();
-                DMILabel::body(&status)
-                .dmi_name("q2.6-status")
-                .show(ui);
         });
     }
 }

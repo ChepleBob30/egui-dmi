@@ -155,11 +155,6 @@ impl TestQuestion for FileEditQuestion {
             DMILabel::body(&self.message)
                 .dmi_name("q2.7-message")
                 .show(ui);
-            if self.completed() {
-                DMILabel::body("已完成")
-                    .dmi_name("q2.7-status")
-                    .show(ui);
-            }
         });
         let mut collected: Vec<(&'static str, DMIId)> = Vec::new();
         egui::ScrollArea::vertical()

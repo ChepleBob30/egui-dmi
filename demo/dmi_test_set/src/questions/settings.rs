@@ -3,7 +3,7 @@
 
 use crate::questions::TestQuestion;
 use eframe::egui;
-use egui_dmi::ui::{DMICheckbox, DMILabel, DMIRadio, DMISelect, DMISlider, DMITextInput};
+use egui_dmi::ui::{DMICheckbox, DMIRadio, DMISelect, DMISlider, DMITextInput};
 
 /// 场景预设分组，与画廊一致。 / Preset groups, matching the gallery.
 static PRESET_GROUPS: &[(&str, &[&str])] = &[
@@ -63,27 +63,6 @@ impl SettingsQuestion {
         }
     }
 
-    /// 是否满足全部目标。 / Whether every target value is reached.
-    fn finished(&self) -> bool {
-        self.username == "DMI Test"
-            && self.quality_mode == "高画质"
-            && self.preset_name == "稳定优先"
-            && (self.speed_value - 0.94).abs() < 0.001
-            && self.password.is_empty()
-            && self.notifications_on
-            && self.appearance_name == "深色"
-            && self.operation_name == "标准"
-            && self.volume_value == 60
-    }
-
-    /// 状态标签文字。 / Text for the status label.
-    fn status_text(&self) -> String {
-        if self.finished() {
-            "已完成".to_owned()
-        } else {
-            String::new()
-        }
-    }
 }
 
 impl TestQuestion for SettingsQuestion {
@@ -165,10 +144,6 @@ impl TestQuestion for SettingsQuestion {
                         .dmi_name("q2.5-volume_slider")
                         .show(ui);
                 });
-                let status = self.status_text();
-                DMILabel::body(&status)
-                    .dmi_name("q2.5-status")
-                    .show(ui);
             });
     }
 }

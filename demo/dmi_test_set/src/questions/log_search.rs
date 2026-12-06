@@ -3,8 +3,6 @@
 
 use crate::questions::TestQuestion;
 use eframe::egui;
-use egui_dmi::dmi::widgets::string_override;
-use egui_dmi::ui::id::id_by_name;
 use egui_dmi::ui::DMILabel;
 
 /// 题目使用的完整日志文本。 / Full log text shown by the question.
@@ -79,37 +77,6 @@ impl LogSearchQuestion {
         }
     }
 
-    /// 目标总行数。 / Number of target lines.
-    fn target_total(&self) -> usize {
-        self.lines.iter().filter(|line| line.contains("DMI")).count()
-    }
-
-    /// 已修改的目标行数。 / Number of target lines already changed.
-    fn target_done(&self) -> usize {
-        self.lines
-            .iter()
-            .enumerate()
-            .filter(|(_, line)| line.contains("DMI"))
-            .filter(|(index, _)| {
-                let name = format!("q2.3-line_{index:02}");
-                id_by_name(&name)
-                    .and_then(|id| string_override(id, "widget_text"))
-                    .as_deref()
-                    == Some("DMI detected.")
-            })
-            .count()
-    }
-
-    /// 状态标签文字。 / Text for the status label.
-    fn status_text(&self) -> String {
-        let total = self.target_total();
-        let done = self.target_done();
-        if total > 0 && done == total {
-            "已完成".to_owned()
-        } else {
-            String::new()
-        }
-    }
 }
 
 impl TestQuestion for LogSearchQuestion {
@@ -128,10 +95,6 @@ impl TestQuestion for LogSearchQuestion {
                     DMILabel::body(line).dmi_name(name.as_str()).show(ui);
                     ui.add_space(3.0);
                 }
-                let status = self.status_text();
-                DMILabel::body(&status)
-                    .dmi_name("q2.3-status")
-                    .show(ui);
             });
     }
 }

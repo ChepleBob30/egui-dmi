@@ -88,27 +88,13 @@ impl AccountQuestion {
         self.message = "注册成功，请登录".to_owned();
     }
 
-    /// 是否完成注册并登录。 / Whether registration and login are done.
-    fn finished(&self) -> bool {
-        self.accounts
-            .get("DMI Test")
-            .is_some_and(|(password, email)| password == "123456" && email == "dmi@test.com")
-            && self.message == "登录成功"
-    }
-
-    /// 绘制消息与状态标签。 / Draws the message and status labels.
+    /// 绘制消息标签。 / Draws the message label.
     fn show_message(&self, ui: &mut egui::Ui) {
         if !self.message.is_empty() {
             DMILabel::body(self.message.as_str())
                 .dmi_name("q2.4-message")
                 .show(ui);
         }
-        let status = if self.finished() {
-            "已完成"
-        } else {
-            ""
-        };
-        DMILabel::body(status).dmi_name("q2.4-status").show(ui);
     }
 }
 

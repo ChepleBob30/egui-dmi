@@ -161,11 +161,6 @@ impl TestQuestion for AppealQuestion {
             DMILabel::body(&self.message)
                 .dmi_name("q2.8-message")
                 .show(ui);
-            if self.complaint_clicked {
-                DMILabel::body("已完成")
-                    .dmi_name("q2.8-status")
-                    .show(ui);
-            }
         });
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])

@@ -34,9 +34,6 @@ static COMMENTS: [(&str, &str); 25] = [
     (r#"读书"#, r#"这本短篇集适合通勤读，每篇独立不拖沓，有几篇结尾挺有余味。"#),
 ];
 
-/// 需要点赞的标签。 / Tags that must be liked.
-static TARGET_TAGS: [&str; 5] = ["科技", "美食", "旅行", "健身", "读书"];
-
 /// 2.9 的点赞状态。 / Like states of question 2.9.
 pub struct CommunityQuestion {
     /// 与 `COMMENTS` 一一对应的点赞状态。 / Like state per comment.
@@ -51,34 +48,6 @@ impl CommunityQuestion {
         }
     }
 
-    /// 目标评论总数。 / Number of target comments.
-    fn target_total(&self) -> usize {
-        COMMENTS
-            .iter()
-            .filter(|(tag, _)| TARGET_TAGS.contains(tag))
-            .count()
-    }
-
-    /// 已点赞的目标评论数。 / Number of liked target comments.
-    fn target_done(&self) -> usize {
-        COMMENTS
-            .iter()
-            .enumerate()
-            .filter(|(_, (tag, _))| TARGET_TAGS.contains(tag))
-            .filter(|(index, _)| self.liked[*index])
-            .count()
-    }
-
-    /// 状态标签文字。 / Text for the status label.
-    fn status_text(&self) -> String {
-        let total = self.target_total();
-        let done = self.target_done();
-        if total > 0 && done == total {
-            "已完成".to_owned()
-        } else {
-            String::new()
-        }
-    }
 }
 
 impl TestQuestion for CommunityQuestion {
@@ -124,10 +93,6 @@ impl TestQuestion for CommunityQuestion {
                     });
                     ui.add_space(8.0);
                 }
-                let status = self.status_text();
-                DMILabel::body(&status)
-                    .dmi_name("q2.9-status")
-                    .show(ui);
             });
     }
 }

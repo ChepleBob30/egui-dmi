@@ -13,8 +13,6 @@ struct SurveyItem {
     prompt: &'static str,
     /// 三个选项。 / Three options.
     options: [&'static str; 3],
-    /// “满意”选项的下标。 / Index of the satisfied option.
-    satisfied: usize,
 }
 
 /// 十道问卷题。 / The ten questionnaire items.
@@ -27,7 +25,6 @@ static ITEMS: [SurveyItem; 10] = [
             "基本满意，但还有一定的提升空间",
             "不满意，体验糟糕，打算减少使用或寻找替代品",
         ],
-        satisfied: 0,
     },
     SurveyItem {
         number: 2,
@@ -37,7 +34,6 @@ static ITEMS: [SurveyItem; 10] = [
             "一般，视觉上没太多感觉，习惯性使用",
             "不满意，界面过于杂乱，很难找到想要的功能",
         ],
-        satisfied: 0,
     },
     SurveyItem {
         number: 3,
@@ -47,7 +43,6 @@ static ITEMS: [SurveyItem; 10] = [
             "勉强接受，偶尔卡顿但能忍受",
             "满意，响应十分迅速，运行极其稳定",
         ],
-        satisfied: 2,
     },
     SurveyItem {
         number: 4,
@@ -57,7 +52,6 @@ static ITEMS: [SurveyItem; 10] = [
             "无感，更新了我就用，没觉得好用也没觉得难用",
             "不满意，很久不更新，或者更新的全是不需要的臃肿功能",
         ],
-        satisfied: 0,
     },
     SurveyItem {
         number: 5,
@@ -67,7 +61,6 @@ static ITEMS: [SurveyItem; 10] = [
             "还没遇到过问题，暂不评价",
             "不满意，反馈后如石沉大海，无人理睬",
         ],
-        satisfied: 0,
     },
     SurveyItem {
         number: 6,
@@ -77,7 +70,6 @@ static ITEMS: [SurveyItem; 10] = [
             "中规中矩，价格与提供的服务基本对等",
             "满意，物超所值，或者免费版已经十分良心",
         ],
-        satisfied: 2,
     },
     SurveyItem {
         number: 7,
@@ -87,7 +79,6 @@ static ITEMS: [SurveyItem; 10] = [
             "没太关注这方面，不太清楚",
             "不满意，索要了过多不相关的隐私权限",
         ],
-        satisfied: 0,
     },
     SurveyItem {
         number: 8,
@@ -97,7 +88,6 @@ static ITEMS: [SurveyItem; 10] = [
             "不满意，经常出现不同步或格式不兼容的问题",
             "满意，多端同步顺畅，生态联动做得很好",
         ],
-        satisfied: 2,
     },
     SurveyItem {
         number: 9,
@@ -107,7 +97,6 @@ static ITEMS: [SurveyItem; 10] = [
             "可以接受，偶尔有弹窗但不影响核心操作",
             "满意，几乎没有任何烦人的广告打扰",
         ],
-        satisfied: 2,
     },
     SurveyItem {
         number: 10,
@@ -117,7 +106,6 @@ static ITEMS: [SurveyItem; 10] = [
             "视情况而定，如果对方刚好有需求我会提一句",
             "不满意，不会推荐，甚至会劝阻别人避坑",
         ],
-        satisfied: 0,
     },
 ];
 
@@ -138,23 +126,6 @@ impl QuestionnaireQuestion {
         }
     }
 
-    /// 是否全部满足完成条件。 / Whether every target condition is met.
-    fn finished(&self) -> bool {
-        ITEMS
-            .iter()
-            .enumerate()
-            .all(|(index, item)| self.answers[index] == item.options[item.satisfied])
-            && self.comment == "满意，未来可期"
-    }
-
-    /// 状态标签文字。 / Text for the status label.
-    fn status_text(&self) -> String {
-        if self.finished() {
-            "已完成".to_owned()
-        } else {
-            String::new()
-        }
-    }
 }
 
 impl TestQuestion for QuestionnaireQuestion {
@@ -189,10 +160,6 @@ impl TestQuestion for QuestionnaireQuestion {
                         .dmi_name("q2.2-comment")
                         .show(ui);
                 });
-                let status = self.status_text();
-                DMILabel::body(&status)
-                    .dmi_name("q2.2-status")
-                    .show(ui);
             });
     }
 }

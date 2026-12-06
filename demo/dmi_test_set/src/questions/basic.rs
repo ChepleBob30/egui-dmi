@@ -31,22 +31,6 @@ impl BasicQuestion {
         }
     }
 
-    /// 是否全部满足完成条件。 / Whether every target condition is met.
-    fn finished(&self) -> bool {
-        self.dmi_pressed
-            && self.choice == "DMI"
-            && self.choice_select == "DMI"
-            && self.secret == "DMI"
-    }
-
-    /// 状态标签文字。 / Text for the status label.
-    fn status_text(&self) -> String {
-        if self.finished() {
-            "已完成".to_owned()
-        } else {
-            String::new()
-        }
-    }
 }
 
 impl TestQuestion for BasicQuestion {
@@ -103,10 +87,6 @@ impl TestQuestion for BasicQuestion {
                     .dmi_name("q2.1-choice_select")
                     .show(ui);
                 });
-                let status = self.status_text();
-                DMILabel::body(&status)
-                    .dmi_name("q2.1-status")
-                    .show(ui);
             });
     }
 }
