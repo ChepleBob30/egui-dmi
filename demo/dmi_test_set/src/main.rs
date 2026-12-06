@@ -1,7 +1,9 @@
 //! DMI 测试集：一个窗口，按命令行参数选择一道题。
 //! DMI test set: one window, selecting one question by argument.
 
+mod launcher;
 mod questions;
+mod scoring;
 mod shell;
 
 use eframe::egui;
@@ -69,17 +71,68 @@ impl eframe::App for TestApp {
 
 /// 打印命令行用法与题目清单。 / Prints usage and the question list.
 fn print_help() {
-    eprintln!("用法：dmi-test-set --question <题号> [--log <日志路径>]");
+    eprintln!("用法一：dmi-test-set --launch --logs <日志目录>");
+    eprintln!("用法二：dmi-test-set --score --logs <日志目录> --model <模型名> --output <成绩单>");
+    eprintln!("用法三：dmi-test-set --question <题号> [--log <日志路径>]");
     eprintln!("题号：2.0.1、2.0.2、2.1、2.2、2.3、2.4、2.5、2.6、2.7、2.8、2.9、2.10");
     eprintln!("示例：dmi-test-set --question 2.1 --log logs/dmi.jsonl");
+}
+
+/// 读取一个命令行开关的值。 / Reads one command-line flag value.
+fn flag_value(arguments: &[String], flag: &str) -> Option<String> {
+    arguments
+        .iter()
+        .position(|argument| argument == flag)
+        .and_then(|index| arguments.get(index + 1))
+        .cloned()
 }
 
 /// 程序入口：解析题号与日志路径，然后启动窗口。
 /// Entry: parses the question and log path, then opens the window.
 fn main() -> eframe::Result {
+    let raw_arguments: Vec<String> = std::env::args().skip(1).collect();
+    match raw_arguments.first().map(String::as_str) {
+        Some("--launch") => {
+            let logs = flag_value(&raw_arguments, "--logs")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("logs"));
+            if let Err(error) = launcher::run(logs) {
+                eprintln!("{error}");
+                std::process::exit(1);
+            }
+            return Ok(());
+        }
+        Some("--score") => {
+            let Some(logs) = flag_value(&raw_arguments, "--logs") else {
+                eprintln!("缺少 --logs 参数。");
+                print_help();
+                std::process::exit(2);
+            };
+            let Some(model) = flag_value(&raw_arguments, "--model") else {
+                eprintln!("缺少 --model 参数。");
+                print_help();
+                std::process::exit(2);
+            };
+            let Some(output) = flag_value(&raw_arguments, "--output") else {
+                eprintln!("缺少 --output 参数。");
+                print_help();
+                std::process::exit(2);
+            };
+            if let Err(error) = scoring::run(
+                PathBuf::from(logs).as_path(),
+                &model,
+                PathBuf::from(output).as_path(),
+            ) {
+                eprintln!("{error}");
+                std::process::exit(1);
+            }
+            return Ok(());
+        }
+        _ => {}
+    }
     let mut question_text: Option<String> = None;
     let mut log_path: Option<PathBuf> = None;
-    let mut arguments = std::env::args().skip(1);
+    let mut arguments = raw_arguments.into_iter();
     while let Some(argument) = arguments.next() {
         match argument.as_str() {
             "--question" => question_text = arguments.next(),

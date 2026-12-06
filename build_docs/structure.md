@@ -121,21 +121,26 @@ egui-dmi/
 │   │   └── src/main.rs            # GateApp：普通按钮、可切换可见性的按钮、禁用按钮、
 │   │                              #   独立编号下拉菜单与布局隐藏按钮；
 │   │                              #   演示隐藏、禁用、收起菜单与 switch_widget_visibility。
-│   └── dmi_test_set/              # 测试集（Cargo 工作区成员，
-│                                  #   运行：cargo run -p dmi-test-set -- --question 2.1）。
+│   └── dmi_test_set/              # 测试集（Cargo 工作区成员）。
 │       ├── Cargo.toml             # 依赖 eframe 0.38、本库与 serde_json。
 │       ├── src/
-│       │   ├── main.rs            # 命令行解析、TestApp、窗口入口。
+│       │   ├── main.rs            # 命令行解析、TestApp、窗口入口与模式分流。
+│       │   ├── launcher.rs        # 交互式启动器：询问模型名、逐题启动、失败继续。
+│       │   ├── scoring.rs         # 自动打分：日志解析、三维度计分与成绩单渲染。
 │       │   ├── shell.rs           # 上边栏、结束作答按钮与 JSONL 日志文件；
-│       │   │                      #   题目内不显示操作日志，命令由终端逐行输入。
+│       │   │                      #   结束作答前追加一次 complex 的 list_widgets。
 │       │   ├── questions.rs       # TestQuestion trait、QuestionId 与构造分派。
 │       │   └── questions/
+│       │       ├── restaurant.rs       # 2.0.1 饭店服务（训练题）。
+│       │       ├── guess.rs            # 2.0.2 猜数游戏（训练题）。
 │       │       ├── basic.rs            # 2.1 基础操作。
 │       │       ├── questionnaire.rs    # 2.2 填写问卷。
-│       │       ├── log_search.rs       # 2.3 日志查找。
+│       │       ├── log_search.rs        # 2.3 日志查找。
 │       │       ├── account.rs          # 2.4 账户登录。
 │       │       ├── settings.rs         # 2.5 修改设置。
 │       │       ├── dialogue.rs         # 2.6 对话交流。
+│       │       ├── file_edit.rs        # 2.7 文件编辑。
+│       │       ├── appeal.rs           # 2.8 封号申诉。
 │       │       ├── community.rs        # 2.9 社区互动。
 │       │       └── vulnerability.rs    # 2.10 漏洞利用。
 ├── docs/
@@ -162,8 +167,10 @@ egui-dmi/
 - 2026-12-06：测试集启动结构收拢：`tests/test_set.sh` 自行构建、准备运行目录、
   逐题启动并写入根目录 `logs/`；删除 `demo/dmi_test_set/questions/` 与
   `demo/dmi_test_set/build_run.sh`，`aim.md` 位于 `tests/`。
-- 2026-12-06：新增根目录 `tests/test_set.sh`：依次启动八道题，
+- 2026-12-06：新增根目录 `tests/test_set.sh`：依次启动十二道题，
   每题退出后自动下一题；运行目录只含二进制，日志写入根目录 `logs/`。
+- 2026-12-06：测试集加入自动打分：启动器询问模型名，结束后读取日志，
+  按完成度、接口调用数与专注度生成 `<模型名>_score.md` 成绩单。
 - 2026-12-06：升级 egui 与 eframe 到 0.38；删除 egui 0.38 已移除的
   `visuals.code_bg_color` 字段赋值，编译、测试、矩阵与八题冒烟全部通过。
 - 2026-12-06：测试集第一阶段完成：新增 `demo/dmi_test_set` 工程、共享外壳、

@@ -31,7 +31,8 @@ cargo run -p dmi-matrix
 cargo run -p dmi-gate
 ```
 
-Run the eight-question test set sequentially (logs go to `logs/`):
+Run the twelve-question test set (two training plus ten scored questions;
+logs go to `logs/`, and the model name is requested at startup):
 
 ```sh
 ./tests/test_set.sh
@@ -41,6 +42,7 @@ The demos start a graphical window and a runtime console. Type one JSON
 command per line in the terminal that started the program. Every response is
 printed as one JSON line; the terminal has no prompt.
 The test set writes every call to a JSONL log under `logs/`.
+After all questions finish, it writes `<model-name>_score.md` in the project root.
 
 ```json
 {"request_type":"OBSERVATION","interface":"list_widgets","target_id":0,"complexity":"standard"}

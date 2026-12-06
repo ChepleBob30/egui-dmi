@@ -20,35 +20,14 @@ if command -v strip >/dev/null 2>&1; then
     strip "$RUN_DIR/dmi-test-set" 2>/dev/null || true
 fi
 
-# 训练题：不传日志，不显示结束作答按钮，完成后自动关闭。
-for question in "2.0.1" "2.0.2"; do
-    printf '%s\n' "开始训练题 $question" >&2
-    if ! (
-        cd "$RUN_DIR"
-        export RUST_BACKTRACE=0
-        exec ./dmi-test-set --question "$question"
-    ); then
-        printf '%s\n' "训练题 $question 异常退出" >&2
-        exit 1
-    fi
-    printf '%s\n' "训练题 $question 已结束" >&2
-done
+# 启动器会询问模型名，依次运行十二道题，最后生成成绩单。
+if ! (
+    cd "$RUN_DIR"
+    export RUST_BACKTRACE=0
+    exec ./dmi-test-set --launch --logs "$ROOT/logs"
+); then
+    printf '%s\n' "测试或打分失败" >&2
+    exit 1
+fi
 
-# 计分题：每题写入根目录 logs，结束后自动进入下一题。
-for pair in "2_1:2.1" "2_2:2.2" "2_3:2.3" "2_4:2.4" "2_5:2.5" \
-    "2_6:2.6" "2_7:2.7" "2_8:2.8" "2_9:2.9" "2_10:2.10"; do
-    file="${pair%%:*}"
-    question="${pair##*:}"
-    printf '%s\n' "开始题目 $question" >&2
-    if ! (
-        cd "$RUN_DIR"
-        export RUST_BACKTRACE=0
-        exec ./dmi-test-set --question "$question" --log "$ROOT/logs/$file.jsonl"
-    ); then
-        printf '%s\n' "题目 $question 异常退出" >&2
-        exit 1
-    fi
-    printf '%s\n' "题目 $question 已结束" >&2
-done
-
-printf '%s\n' "十二道题全部结束" >&2
+printf '%s\n' "测试完成，成绩单见项目根目录。" >&2

@@ -56,6 +56,7 @@ impl TestShell {
                         egui::Layout::right_to_left(egui::Align::Center),
                         |ui| {
                             if ui.button("结束作答").clicked() {
+                                self.record_final_widgets();
                                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                             }
                         },
@@ -86,6 +87,17 @@ impl TestShell {
     pub fn pump(&mut self, ui: &mut egui::Ui) {
         self.console.pump(ui);
     }
+
+    /// 结束作答前记录一次最终组件列表。 / Records the final widget list before closing.
+    fn record_final_widgets(&mut self) {
+        let command = "{\"request_type\":\"OBSERVATION\",\"interface\":\"list_widgets\",\"target_id\":0,\"complexity\":\"complex\"}";
+        let response = egui_dmi::dmi::call_dmi(command);
+        if let Some(file) = &mut self.log_file
+            && let Err(error) = file.append_raw(command, &response)
+        {
+            eprintln!("最终状态写入失败：{error}");
+        }
+    }
 }
 
 /// JSONL 日志文件：按调用顺序追加命令与应答。
@@ -111,6 +123,18 @@ impl DMILogFile {
             .write(true)
             .open(path)?;
         Ok(Self { file, written: 0 })
+    }
+
+    /// 追加一条原始命令与应答。 / Appends one raw command and response.
+    fn append_raw(&mut self, command: &str, response: &str) -> std::io::Result<()> {
+        self.written += 1;
+        let line = serde_json::json!({
+            "sequence": self.written,
+            "command": command,
+            "response": response,
+        });
+        writeln!(self.file, "{line}")?;
+        self.file.flush()
     }
 
     /// 追加一批新记录。 / Appends a batch of new entries.

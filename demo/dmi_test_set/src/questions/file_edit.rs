@@ -7,7 +7,7 @@ use egui_dmi::dmi::widgets::string_override;
 use egui_dmi::ui::{DMIButton, DMIId, DMILabel, DMIRadio};
 
 /// README.md 的十五行内容。 / The fifteen lines of README.md.
-static README_LINES: [&str; 17] = [
+pub(crate) static README_LINES: [&str; 17] = [
     "# Terminal Art Font",
     "",
     "> 这是一个终端艺术字体显示项目。  ",
@@ -28,7 +28,7 @@ static README_LINES: [&str; 17] = [
 ];
 
 /// main.rs 的四十行内容。 / The forty lines of main.rs.
-static MAIN_LINES: [&str; 40] = [
+pub(crate) static MAIN_LINES: [&str; 40] = [
     "//! Terminal Art Font.",
     "use std::io::{self, Write};",
     "",
