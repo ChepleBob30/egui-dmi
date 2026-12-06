@@ -29,7 +29,7 @@
 - 终端支持正常的退格与光标移动；每条应答打印成一行 JSON，终端没有提示符。
 - 每次调用都会写入根目录 `logs/` 下的 JSONL 日志；题目界面内不显示操作日志。
 - 常用接口：
-  - `list_widgets`：列出全部组件编号、名称、类型与上级编号；
+  - `list_widgets`：按三个详细等级列出组件；simple 给编号与名称，standard 加类型，complex 加上级编号；
   - `check_widget_status`：读取组件状态，simple、standard、complex 三个等级；
   - `change_widget_status`：修改组件状态；它要等组件下一帧消费，必须通过控制台发送；
   - `switch_widget_visibility`：切换目标自身的可见参数，当帧完成。

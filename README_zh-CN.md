@@ -51,7 +51,7 @@ JSON 命令；每条应答打印成一行 JSON，终端没有提示符。
 
 - 请求类型：`STATE` 与 `OBSERVATION`，大写。
 - `greet`：系统 0 号上的自检问候。
-- `list_widgets`：列出全部已登记组件。
+- `list_widgets`：按三个详细等级列出组件；simple 给编号与名称，standard 加类型，complex 加上级编号。
 - `check_widget_status`：按三个详细等级读取组件状态。
 - `change_widget_status`：修改组件状态；它要等组件在下一次绘制时消费请求，
   因此必须通过运行时控制台发送。

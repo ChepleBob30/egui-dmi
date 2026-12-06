@@ -39,10 +39,10 @@ pub fn greet(command: &DMICommand) -> String {
     ok_response(pairs)
 }
 
-/// 列出全部已登记编号：名称、类型与上级编号，供测试脚本枚举目标。
-/// Lists every registered record: id, name, type and parent id.
-/// 仅 OBSERVATION 类型、仅系统 0 号；standard 档起携带明细。
-/// Observation on the system id only; details from the standard tier.
+/// 列出已登记组件；simple 给编号与名称，standard 加类型，complex 加父编号。
+/// Lists widgets: simple gives id and name, standard adds type, complex adds parent.
+/// 仅 OBSERVATION 类型、仅系统 0 号；三个档都返回 widgets 数组。
+/// Observation on the system id only; every tier returns a widgets array.
 pub fn list_widgets(command: &DMICommand) -> String {
     if command.request_type != DMIRequestType::Observation {
         return fail_response(&REQUEST_TYPE_UNSUPPORTED, command.complexity);
@@ -51,23 +51,24 @@ pub fn list_widgets(command: &DMICommand) -> String {
         return fail_response(&TARGET_ID_MISMATCH, command.complexity);
     }
     let records = crate::ui::id::list_id();
-    if command.complexity == DMIComplexity::Simple {
-        return ok_response(vec![(
-            "count".to_owned(),
-            Value::from(records.len() as i64),
-        )]);
-    }
     let items: Vec<Value> = records
         .iter()
         .map(|record| {
             let mut object = Map::new();
             object.insert("id".to_owned(), Value::String(record.id.to_string()));
             object.insert("name".to_owned(), Value::String(record.name.clone()));
-            object.insert(
-                "type".to_owned(),
-                Value::String(record.kind.as_str().to_owned()),
-            );
-            object.insert("parent".to_owned(), Value::String(record.parent.to_string()));
+            if command.complexity >= DMIComplexity::Standard {
+                object.insert(
+                    "type".to_owned(),
+                    Value::String(record.kind.as_str().to_owned()),
+                );
+            }
+            if command.complexity >= DMIComplexity::Complex {
+                object.insert(
+                    "parent".to_owned(),
+                    Value::String(record.parent.to_string()),
+                );
+            }
             Value::Object(object)
         })
         .collect();
@@ -340,5 +341,111 @@ mod tests {
         assert!(response.contains("ACTION_FAILED"), "{response}");
         assert!(response.contains(&format!("widget {menu}")), "{response}");
         assert_eq!(bool_override(header, "visible"), None);
+    }
+
+    /// 组装一次 list_widgets 命令。 / Builds a list_widgets command.
+    fn list_command(target: u32, complexity: &str) -> String {
+        format!(
+            "{{\"request_type\":\"OBSERVATION\",\"interface\":\"list_widgets\",\"target_id\":{target},\"complexity\":\"{complexity}\"}}"
+        )
+    }
+
+    /// 在应答里按名称取出一个组件。 / Finds one widget by name in the response.
+    fn find_widget(response: &str, name: &str) -> Value {
+        let value: Value = serde_json::from_str(response).expect("valid json");
+        let items = value["widgets"].as_array().expect("widgets array");
+        items
+            .iter()
+            .find(|item| item["name"] == name)
+            .cloned()
+            .unwrap_or_else(|| panic!("widget {name} missing"))
+    }
+
+    /// simple 档只返回编号与名称。 / Simple returns id and name only.
+    #[test]
+    fn list_widgets_simple_has_id_and_name() {
+        let parent = allocate(
+            Id::NULL.with("lw_simple_parent"),
+            DMIWidgetKind::Button,
+            "case_list_simple_parent",
+        );
+        let child = allocate_child(
+            Id::NULL.with("lw_simple_child"),
+            DMIWidgetKind::Label,
+            "case_list_simple_child",
+            parent,
+        );
+        let item = find_widget(&call_dmi(&list_command(0, "simple")), "case_list_simple_child");
+        assert_eq!(item["id"], Value::String(child.to_string()));
+        assert_eq!(
+            item["name"],
+            Value::String("case_list_simple_child".to_owned())
+        );
+        assert!(item.get("type").is_none());
+        assert!(item.get("parent").is_none());
+    }
+
+    /// standard 档追加组件类型。 / Standard adds the widget type.
+    #[test]
+    fn list_widgets_standard_adds_type() {
+        let parent = allocate(
+            Id::NULL.with("lw_standard_parent"),
+            DMIWidgetKind::Button,
+            "case_list_standard_parent",
+        );
+        let _child = allocate_child(
+            Id::NULL.with("lw_standard_child"),
+            DMIWidgetKind::Label,
+            "case_list_standard_child",
+            parent,
+        );
+        let item = find_widget(
+            &call_dmi(&list_command(0, "standard")),
+            "case_list_standard_child",
+        );
+        assert_eq!(item["type"], Value::String("label".to_owned()));
+        assert!(item.get("parent").is_none());
+    }
+
+    /// complex 档再追加父组件编号。 / Complex adds the parent id.
+    #[test]
+    fn list_widgets_complex_adds_parent() {
+        let parent = allocate(
+            Id::NULL.with("lw_complex_parent"),
+            DMIWidgetKind::Button,
+            "case_list_complex_parent",
+        );
+        let _child = allocate_child(
+            Id::NULL.with("lw_complex_child"),
+            DMIWidgetKind::Label,
+            "case_list_complex_child",
+            parent,
+        );
+        let item = find_widget(
+            &call_dmi(&list_command(0, "complex")),
+            "case_list_complex_child",
+        );
+        assert_eq!(item["type"], Value::String("label".to_owned()));
+        assert_eq!(item["parent"], Value::String(parent.to_string()));
+    }
+
+    /// 非 OBSERVATION 请求被拒绝，simple 失败只含两个字段。
+    /// Non-observation requests fail with two simple fields.
+    #[test]
+    fn list_widgets_refuses_state_request() {
+        let command = "{\"request_type\":\"STATE\",\"interface\":\"list_widgets\",\"target_id\":0,\"complexity\":\"simple\"}";
+        assert_eq!(
+            call_dmi(command),
+            "{\"result\":\"FAILED\",\"error_code\":\"REQUEST_TYPE_UNSUPPORTED\"}"
+        );
+    }
+
+    /// 非系统编号被拒绝，complex 失败带原因与建议。
+    /// Non-system targets fail with reason and suggestion at complex.
+    #[test]
+    fn list_widgets_refuses_non_system_target() {
+        let response = call_dmi(&list_command(1, "complex"));
+        assert!(response.contains("TARGET_ID_MISMATCH"), "{response}");
+        assert!(response.contains("suggestion"), "{response}");
     }
 }

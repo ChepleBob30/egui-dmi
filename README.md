@@ -53,7 +53,7 @@ The test set writes every call to a JSONL log under `logs/`.
 
 - Request types: `STATE` and `OBSERVATION`, uppercase.
 - `greet`: self-check on target id 0.
-- `list_widgets`: list every registered widget.
+- `list_widgets`: list widgets; simple gives id and name, standard adds type, complex adds parent.
 - `check_widget_status`: read state with three detail tiers.
 - `change_widget_status`: change state; it waits for the widget's next frame,
   so it must be sent through the runtime console.

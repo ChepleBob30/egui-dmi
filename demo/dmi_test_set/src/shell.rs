@@ -7,42 +7,60 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
 
+/// 测试集外壳配置。 / Test shell configuration.
+pub struct ShellConfig {
+    /// 日志路径；训练题不写日志。 / Log path; training questions skip it.
+    pub log_path: Option<PathBuf>,
+    /// 是否显示结束作答按钮。 / Whether the end button is shown.
+    pub show_end_button: bool,
+}
+
 /// 所有题目共用的外壳。 / The shell shared by every question.
 pub struct TestShell {
     /// 运行时控制台。 / The runtime console handle.
     console: DMIConsole,
     /// JSONL 日志文件；创建失败时为 None。 / JSONL log file when available.
     log_file: Option<DMILogFile>,
+    /// 是否显示结束作答按钮。 / Whether the end button is shown.
+    show_end_button: bool,
 }
 
 impl TestShell {
-    /// 启动控制台并创建日志文件。 / Starts the console and creates the log file.
-    pub fn new(context: &egui::Context, log_path: PathBuf) -> Self {
+    /// 启动控制台，按配置决定是否创建日志。 / Starts the console and optional log.
+    pub fn new(context: &egui::Context, config: ShellConfig) -> Self {
         let console = DMIConsole::spawn(context);
-        let log_file = match DMILogFile::create(&log_path) {
-            Ok(file) => Some(file),
-            Err(error) => {
-                eprintln!("日志文件创建失败：{error}");
-                None
+        let log_file = config.log_path.as_deref().and_then(|path| {
+            match DMILogFile::create(path) {
+                Ok(file) => Some(file),
+                Err(error) => {
+                    eprintln!("日志文件创建失败：{error}");
+                    None
+                }
             }
-        };
-        Self { console, log_file }
+        });
+        Self {
+            console,
+            log_file,
+            show_end_button: config.show_end_button,
+        }
     }
 
-    /// 绘制上边栏；点击结束作答时关闭窗口。
-    /// Draws the header; the end button closes the window.
+    /// 绘制上边栏；计分题显示结束作答按钮。
+    /// Draws the header; scored questions show the end button.
     pub fn show_header(&mut self, ui: &mut egui::Ui, title: &str) {
         egui::Panel::top("dmi_test_header").show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.heading(title);
-                ui.with_layout(
-                    egui::Layout::right_to_left(egui::Align::Center),
-                    |ui| {
-                        if ui.button("结束作答").clicked() {
-                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                        }
-                    },
-                );
+                if self.show_end_button {
+                    ui.with_layout(
+                        egui::Layout::right_to_left(egui::Align::Center),
+                        |ui| {
+                            if ui.button("结束作答").clicked() {
+                                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                            }
+                        },
+                    );
+                }
             });
         });
     }

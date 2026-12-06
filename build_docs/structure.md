@@ -63,7 +63,7 @@ egui-dmi/
 │       │                          #   公开入口 call_dmi 函数（接收完整 JSON 命令字符串，
 │       │                          #     按 interface 字段转发给对应的接口实现函数）。
 │       ├── interface.rs           # 各接口的具体实现：greet（自检问候）、
-│       │                          #   list_widgets（枚举注册表全部条目，供测试脚本发现编号）、
+│       │                          #   list_widgets（按三个详细等级枚举注册表条目，供测试脚本发现编号）、
 │       │                          #   check_widget_status（按三个详细等级读取组件
 │       │                          #   状态：simple 只含注册表四元组，standard 追加
 │       │                          #   widget_text 与类型专属状态，complex 再追加

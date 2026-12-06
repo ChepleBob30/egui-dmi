@@ -357,7 +357,7 @@ class Driver:
 
     def run(self):
         list_cmd = {"request_type": "OBSERVATION", "interface": "list_widgets",
-                    "target_id": 0, "complexity": "standard"}
+                    "target_id": 0, "complexity": "complex"}
         records = self.call(list_cmd)
         if records.get("result") != "OK":
             self.fail(list_cmd, records, {"result": "OK"})

@@ -62,10 +62,12 @@
 ### 3.2 `list_widgets`
 
 - 请求类型：OBSERVATION；`target_id` 固定为 0。
-- simple：返回 `count`。
-- standard 与 complex：返回 `widgets` 数组，每项包含
-  `id`、`name`、`type`、`parent` 四个字符串字段。
-- 测试脚本用这个接口枚举全部目标编号。
+- 三个等级都返回 `widgets` 数组，元素按注册顺序排列。
+- simple：每项包含 `id` 与 `name`。
+- standard：在 simple 基础上追加 `type`。
+- complex：在 standard 基础上追加 `parent`。
+- 不再返回 `count`；需要总数时读取数组长度。
+- 测试脚本用这个接口枚举全部目标编号；需要层级时使用 complex。
 
 ### 3.3 `check_widget_status`
 

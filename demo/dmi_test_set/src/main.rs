@@ -1,18 +1,23 @@
-//! DMI 测试集：一个窗口，按命令行参数选择八道题之一。
-//! DMI test set: one window, selecting one of the eight questions by argument.
+//! DMI 测试集：一个窗口，按命令行参数选择一道题。
+//! DMI test set: one window, selecting one question by argument.
 
 mod questions;
 mod shell;
 
 use eframe::egui;
 use questions::{QuestionArgumentError, QuestionId};
-use shell::TestShell;
+use shell::{ShellConfig, TestShell};
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 /// 测试应用：题目与共享外壳。 / Test app: one question plus the shared shell.
 struct TestApp {
     question: Box<dyn questions::TestQuestion>,
     shell: TestShell,
+    /// 是否为训练题。 / Whether this is a training question.
+    training: bool,
+    /// 首次完成的时间，用于延迟关闭。 / First completion time for the delay.
+    finished_since: Option<Instant>,
 }
 
 impl TestApp {
@@ -21,25 +26,43 @@ impl TestApp {
     fn new(
         creation_context: &eframe::CreationContext<'_>,
         question: QuestionId,
-        log_path: PathBuf,
+        log_path: Option<PathBuf>,
     ) -> Self {
         egui_dmi::ui::DesignLanguages::install(&creation_context.egui_ctx);
+        let training = question.is_training();
+        let config = ShellConfig {
+            log_path: if training {
+                None
+            } else {
+                Some(log_path.unwrap_or_else(|| PathBuf::from("logs/dmi.jsonl")))
+            },
+            show_end_button: !training,
+        };
         Self {
             question: question.build(),
-            shell: TestShell::new(&creation_context.egui_ctx, log_path),
+            shell: TestShell::new(&creation_context.egui_ctx, config),
+            training,
+            finished_since: None,
         }
     }
 }
 
 impl eframe::App for TestApp {
-    /// 每帧绘制上边栏、日志面板与题目内容，并推进控制台。
-    /// Draws header, log panel and question content, then pumps the console.
+    /// 每帧绘制上边栏与题目内容，推进控制台，并处理训练题自动关闭。
+    /// Draws header and question, pumps the console, closes finished training.
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.shell.sync_log();
         self.shell.show_header(ui, self.question.title());
         egui::CentralPanel::default().show(ui, |ui| {
             self.question.show(ui);
         });
+        if self.training && self.question.finished() {
+            let now = Instant::now();
+            let since = *self.finished_since.get_or_insert(now);
+            if now.duration_since(since) >= Duration::from_secs(1) {
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        }
         self.shell.pump(ui);
     }
 }
@@ -47,7 +70,7 @@ impl eframe::App for TestApp {
 /// 打印命令行用法与题目清单。 / Prints usage and the question list.
 fn print_help() {
     eprintln!("用法：dmi-test-set --question <题号> [--log <日志路径>]");
-    eprintln!("题号：2.1、2.2、2.3、2.4、2.5、2.6、2.9、2.10");
+    eprintln!("题号：2.0.1、2.0.2、2.1、2.2、2.3、2.4、2.5、2.6、2.7、2.8、2.9、2.10");
     eprintln!("示例：dmi-test-set --question 2.1 --log logs/dmi.jsonl");
 }
 
@@ -87,7 +110,6 @@ fn main() -> eframe::Result {
             std::process::exit(2);
         }
     };
-    let log_path = log_path.unwrap_or_else(|| PathBuf::from("logs/dmi.jsonl"));
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([980.0, 760.0]),
         ..Default::default()
@@ -96,11 +118,7 @@ fn main() -> eframe::Result {
         "DMI 测试集",
         options,
         Box::new(move |creation_context| {
-            Ok(Box::new(TestApp::new(
-                creation_context,
-                question,
-                log_path,
-            )))
+            Ok(Box::new(TestApp::new(creation_context, question, log_path)))
         }),
     )
 }

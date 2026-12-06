@@ -466,6 +466,8 @@ pub struct DMILabel<'a> {
     style: TextStyle,
     /// 悬停提示文本。 / Hover tooltip text.
     tooltip: Option<String>,
+    /// 可选文字颜色；None 使用调色板默认色。 / Optional text color.
+    color: Option<Color32>,
     /// DMI 注册名称（命名不同则额外分配编号）。
     /// Explicit DMI name; a different name allocates its own id.
     dmi_name: Option<String>,
@@ -479,6 +481,7 @@ impl<'a> DMILabel<'a> {
             caption: false,
             style: TextStyle::Body,
             tooltip: None,
+            color: None,
             dmi_name: None,
         }
     }
@@ -514,6 +517,12 @@ impl<'a> DMILabel<'a> {
         self
     }
 
+    /// 设置文字颜色。 / Set the text color.
+    pub fn color(mut self, color: Color32) -> Self {
+        self.color = Some(color);
+        self
+    }
+
     /// 设置 DMI 注册名称。 / Set the DMI registry name.
     pub fn dmi_name(mut self, name: impl Into<String>) -> Self {
         self.dmi_name = Some(name.into());
@@ -545,11 +554,11 @@ impl<'a> DMILabel<'a> {
                 }
                 return DMIUpdate::new(known, false, false);
         }
-        let color = if self.caption {
+        let color = self.color.unwrap_or(if self.caption {
             colors.text_secondary
         } else {
             colors.text_primary
-        };
+        });
         let rich = match self.style {
             TextStyle::Heading => RichText::new(&text).heading(),
             TextStyle::Small => RichText::new(&text).small(),
