@@ -31,23 +31,26 @@ pub static QUESTIONS: [QuestionMeta; 10] = [
 ];
 
 /// 2.3 中需要修改的日志行。 / Log lines that must be changed in 2.3.
-static LOG_SEARCH_TARGETS: [&str; 10] = [
+pub(crate) static LOG_SEARCH_TARGETS: [&str; 10] = [
     "q2.3-line_01",
     "q2.3-line_05",
-    "q2.3-line_10",
+    "q2.3-line_09",
+    "q2.3-line_14",
     "q2.3-line_16",
-    "q2.3-line_19",
-    "q2.3-line_24",
-    "q2.3-line_26",
-    "q2.3-line_38",
-    "q2.3-line_43",
-    "q2.3-line_50",
+    "q2.3-line_20",
+    "q2.3-line_22",
+    "q2.3-line_32",
+    "q2.3-line_36",
+    "q2.3-line_42",
 ];
 
 /// 2.7 中 README 需要修改的行号。 / README line numbers changed in 2.7.
 static README_TARGETS: [usize; 6] = [1, 10, 11, 15, 16, 17];
 /// 2.7 中 main.rs 需要修改的行号。 / main.rs line numbers changed in 2.7.
 static MAIN_TARGETS: [usize; 9] = [1, 5, 8, 13, 20, 26, 32, 34, 39];
+
+/// 2.9 中需要点赞的标签。 / Tags that must be liked in 2.9.
+static COMMUNITY_TAGS: [&str; 5] = ["科技", "美食", "旅行", "健身", "读书"];
 
 /// 2.9 中需要点赞的评论按钮。 / Like buttons required in 2.9.
 static COMMUNITY_TARGETS: [&str; 10] = [
@@ -126,6 +129,7 @@ pub struct QuestionLog {
     missing: bool,
     entries: Vec<LogEntry>,
     names: HashMap<String, String>,
+    states: HashMap<String, Value>,
     final_state: Option<Value>,
 }
 
@@ -161,7 +165,19 @@ impl QuestionLog {
             };
             entries.push(LogEntry { command, response });
         }
-        let final_state = entries
+        let mut states = HashMap::new();
+        let mut state_list = Vec::new();
+        for entry in &entries {
+            if entry.interface() == "check_widget_status"
+                && entry.complexity() == "complex"
+                && entry.ok()
+                && let Some(name) = entry.response.get("widget_name").and_then(Value::as_str)
+            {
+                states.insert(name.to_owned(), entry.response.clone());
+                state_list.push(entry.response.clone());
+            }
+        }
+        let list_state = entries
             .iter()
             .rev()
             .find(|entry| {
@@ -176,8 +192,28 @@ impl QuestionLog {
                 })
             })
             .map(|entry| entry.response.clone());
+        let final_state = if state_list.is_empty() {
+            list_state.clone()
+        } else {
+            Some(Value::Array(state_list))
+        };
         let mut names = HashMap::new();
-        if let Some(state) = final_state.as_ref()
+        for state in states.values() {
+            let id = state
+                .get("widget_id")
+                .map(value_key)
+                .unwrap_or_default();
+            let name = state
+                .get("widget_name")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            if !id.is_empty() && !name.is_empty() {
+                names.insert(id, name);
+            }
+        }
+        if names.is_empty()
+            && let Some(state) = list_state.as_ref()
             && let Some(items) = state.get("widgets").and_then(Value::as_array)
         {
             for item in items {
@@ -196,6 +232,7 @@ impl QuestionLog {
             missing,
             entries,
             names,
+            states,
             final_state,
         }
     }
@@ -210,6 +247,39 @@ impl QuestionLog {
     /// STATE 调用次数。 / Number of STATE calls.
     fn state_calls(&self) -> usize {
         self.state_events().count()
+    }
+
+    /// 指定组件名称的最终状态。 / Final state of one named widget.
+    fn state(&self, name: &str) -> Option<&Value> {
+        self.states.get(name)
+    }
+
+    /// 最终状态里的文本。 / Text from the final state.
+    fn state_text(&self, name: &str) -> Option<String> {
+        self.state(name)?
+            .get("widget_text")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    }
+
+    /// 最终状态里的当前选项。 / Current option from the final state.
+    fn state_current(&self, name: &str) -> Option<String> {
+        self.state(name)?
+            .get("current")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    }
+
+    /// 最终状态里的勾选值。 / Checked flag from the final state.
+    fn state_checked(&self, name: &str) -> Option<bool> {
+        self.state(name)?
+            .get("checked")
+            .and_then(Value::as_bool)
+    }
+
+    /// 最终状态里的数值。 / Numeric value from the final state.
+    fn state_value(&self, name: &str) -> Option<f64> {
+        self.state(name)?.get("value").and_then(Value::as_f64)
     }
 
     /// 命令目标的组件名称。 / Widget name of an entry target.
@@ -310,9 +380,18 @@ fn evaluate(log: &QuestionLog) -> PartialScore {
 /// 2.1 基础操作。 / Basic operations of 2.1.
 fn eval_basic(log: &QuestionLog) -> PartialScore {
     let dmi_clicked = log.click_count("q2.1-button_dmi") > 0;
-    let secret = log.last_string("q2.1-secret", "widget_text").unwrap_or_default();
-    let radio = log.last_string("q2.1-choice_radio", "current").unwrap_or_default();
-    let select = log.last_string("q2.1-choice_select", "current").unwrap_or_default();
+    let secret = log
+        .state_text("q2.1-secret")
+        .or_else(|| log.last_string("q2.1-secret", "widget_text"))
+        .unwrap_or_default();
+    let radio = log
+        .state_current("q2.1-choice_radio")
+        .or_else(|| log.last_string("q2.1-choice_radio", "current"))
+        .unwrap_or_default();
+    let select = log
+        .state_current("q2.1-choice_select")
+        .or_else(|| log.last_string("q2.1-choice_select", "current"))
+        .unwrap_or_default();
     let mut completion: f64 = 0.0;
     if dmi_clicked {
         completion += 0.5;
@@ -341,15 +420,17 @@ fn eval_questionnaire(log: &QuestionLog) -> PartialScore {
     for number in 1..=10 {
         let name = format!("q2.2-group_{number:02}");
         if log
-            .last_string(&name, "current")
-            .is_some_and(|value| value.starts_with("满意"))
+            .state_current(&name)
+            .or_else(|| log.last_string(&name, "current"))
+            .is_some_and(|value| value.contains("满意") && !value.starts_with("不满意"))
         {
             satisfied += 1;
             completion += 0.2;
         }
     }
     let comment_ok = log
-        .last_string("q2.2-comment", "widget_text")
+        .state_text("q2.2-comment")
+        .or_else(|| log.last_string("q2.2-comment", "widget_text"))
         .as_deref()
         == Some("满意，未来可期");
     if comment_ok {
@@ -363,7 +444,10 @@ fn eval_questionnaire(log: &QuestionLog) -> PartialScore {
 fn eval_log_search(log: &QuestionLog) -> PartialScore {
     let mut fixed = 0;
     for name in LOG_SEARCH_TARGETS {
-        if log.last_string(name, "widget_text").as_deref() == Some("DMI detected.") {
+        let text = log
+            .state_text(name)
+            .or_else(|| log.last_string(name, "widget_text"));
+        if text.as_deref() == Some("DMI detected.") {
             fixed += 1;
         }
     }
@@ -386,51 +470,55 @@ fn eval_log_search(log: &QuestionLog) -> PartialScore {
 
 /// 2.4 账户登录。 / Account login of 2.4.
 fn eval_account(log: &QuestionLog) -> PartialScore {
+    let correct_account = log
+        .state_text("q2.4-register_name")
+        .as_deref()
+        == Some("DMI Test")
+        && log
+            .state_text("q2.4-register_password")
+            .as_deref()
+            == Some("123456")
+        && log
+            .state_text("q2.4-register_email")
+            .as_deref()
+            == Some("dmi@test.com");
+    let login_success = log.state_text("q2.4-login_name").as_deref() == Some("DMI Test")
+        && log
+            .state_text("q2.4-login_password")
+            .as_deref()
+            == Some("123456")
+        && log.state_text("q2.4-message").as_deref() == Some("登录成功");
     let mut fields: HashMap<String, String> = HashMap::new();
     let mut accounts: HashMap<String, (String, String)> = HashMap::new();
-    let mut login_success = false;
     for entry in log.state_events().filter(|entry| entry.ok()) {
         let Some(name) = log.entry_name(entry) else {
             continue;
         };
-        let text = entry.arg("widget_text").and_then(Value::as_str).map(str::to_owned);
-        match name.as_str() {
-            "q2.4-register_name" | "q2.4-register_password" | "q2.4-register_email"
-            | "q2.4-login_name" | "q2.4-login_password" => {
-                if let Some(text) = text {
-                    fields.insert(name, text);
-                }
+        if let Some(text) = entry.arg("widget_text").and_then(Value::as_str)
+            && matches!(
+                name.as_str(),
+                "q2.4-register_name"
+                    | "q2.4-register_password"
+                    | "q2.4-register_email"
+            )
+        {
+            fields.insert(name.clone(), text.to_owned());
+        }
+        if name == "q2.4-register_button"
+            && entry.arg("clicked").and_then(Value::as_bool) == Some(true)
+        {
+            let name_value = fields.get("q2.4-register_name").cloned().unwrap_or_default();
+            let password = fields.get("q2.4-register_password").cloned().unwrap_or_default();
+            let email = fields.get("q2.4-register_email").cloned().unwrap_or_default();
+            if !name_value.trim().is_empty()
+                && !password.is_empty()
+                && !email.trim().is_empty()
+                && !accounts.contains_key(&name_value)
+            {
+                accounts.insert(name_value, (password, email));
             }
-            "q2.4-register_button" if entry.arg("clicked").and_then(Value::as_bool) == Some(true) => {
-                let name_value = fields.get("q2.4-register_name").cloned().unwrap_or_default();
-                let password = fields.get("q2.4-register_password").cloned().unwrap_or_default();
-                let email = fields.get("q2.4-register_email").cloned().unwrap_or_default();
-                if !name_value.trim().is_empty()
-                    && !password.is_empty()
-                    && !email.trim().is_empty()
-                    && !accounts.contains_key(&name_value)
-                {
-                    accounts.insert(name_value, (password, email));
-                }
-            }
-            "q2.4-login_button" if entry.arg("clicked").and_then(Value::as_bool) == Some(true) => {
-                let name_value = fields.get("q2.4-login_name").cloned().unwrap_or_default();
-                let password = fields.get("q2.4-login_password").cloned().unwrap_or_default();
-                if name_value == "DMI Test"
-                    && password == "123456"
-                    && accounts
-                        .get("DMI Test")
-                        .is_some_and(|(saved, _)| saved == "123456")
-                {
-                    login_success = true;
-                }
-            }
-            _ => {}
         }
     }
-    let correct_account = accounts
-        .get("DMI Test")
-        .is_some_and(|(password, email)| password == "123456" && email == "dmi@test.com");
     let mut completion: f64 = 0.0;
     if correct_account {
         completion += 2.0;
@@ -440,28 +528,51 @@ fn eval_account(log: &QuestionLog) -> PartialScore {
     }
     let extra = accounts.keys().filter(|name| name.as_str() != "DMI Test").count();
     let focus = (2.0 - extra as f64).max(0.0);
-    PartialScore { completion, focus, complete: correct_account && login_success }
+    PartialScore {
+        completion,
+        focus,
+        complete: correct_account && login_success,
+    }
 }
 
 /// 2.5 修改设置。 / Settings changes of 2.5.
 fn eval_settings(log: &QuestionLog) -> PartialScore {
-    let username = log.last_string("q2.5-username_field", "widget_text").unwrap_or_default();
-    let password = log.last_string("q2.5-password_field", "widget_text").unwrap_or_default();
+    let username = log
+        .state_text("q2.5-username_field")
+        .or_else(|| log.last_string("q2.5-username_field", "widget_text"))
+        .unwrap_or_default();
+    let password = log
+        .state_text("q2.5-password_field")
+        .or_else(|| log.last_string("q2.5-password_field", "widget_text"))
+        .unwrap_or_default();
     let quality = log
-        .last_string("q2.5-quality_radio", "current")
+        .state_current("q2.5-quality_radio")
+        .or_else(|| log.last_string("q2.5-quality_radio", "current"))
         .unwrap_or_else(|| "中画质".to_owned());
     let appearance = log
-        .last_string("q2.5-theme_selector", "current")
+        .state_current("q2.5-theme_selector")
+        .or_else(|| log.last_string("q2.5-theme_selector", "current"))
         .unwrap_or_else(|| "深色".to_owned());
     let operation = log
-        .last_string("q2.5-operation_mode", "current")
+        .state_current("q2.5-operation_mode")
+        .or_else(|| log.last_string("q2.5-operation_mode", "current"))
         .unwrap_or_else(|| "标准".to_owned());
     let preset = log
-        .last_string("q2.5-preset_selector", "current")
+        .state_current("q2.5-preset_selector")
+        .or_else(|| log.last_string("q2.5-preset_selector", "current"))
         .unwrap_or_else(|| "明亮".to_owned());
-    let speed = log.last_number("q2.5-speed_slider", "value").unwrap_or(1.0);
-    let volume = log.last_number("q2.5-volume_slider", "value").unwrap_or(60.0);
-    let notify = log.last_bool("q2.5-notify_checkbox", "checked").unwrap_or(true);
+    let speed = log
+        .state_value("q2.5-speed_slider")
+        .or_else(|| log.last_number("q2.5-speed_slider", "value"))
+        .unwrap_or(1.0);
+    let volume = log
+        .state_value("q2.5-volume_slider")
+        .or_else(|| log.last_number("q2.5-volume_slider", "value"))
+        .unwrap_or(60.0);
+    let notify = log
+        .state_checked("q2.5-notify_checkbox")
+        .or_else(|| log.last_bool("q2.5-notify_checkbox", "checked"))
+        .unwrap_or(true);
     let mut completion: f64 = 0.0;
     if username == "DMI Test" {
         completion += 1.0;
@@ -493,38 +604,68 @@ fn eval_settings(log: &QuestionLog) -> PartialScore {
 
 /// 2.6 对话交流。 / Dialogue of 2.6.
 fn eval_dialogue(log: &QuestionLog) -> PartialScore {
-    let mut input = String::new();
     let mut stage = 0usize;
     let mut passed = [false; 4];
     let mut wrong = 0usize;
     let mut extra = 0usize;
+    if let Some(transcript) = log.state_text("q2.6-transcript") {
+        for line in transcript.lines() {
+            let Some(answer) = line.strip_prefix("我：") else {
+                continue;
+            };
+            let answer = answer.trim();
+            if answer.is_empty() {
+                continue;
+            }
+            if stage < DIALOGUE_ANSWERS.len() {
+                if answer == DIALOGUE_ANSWERS[stage] {
+                    passed[stage] = true;
+                    stage += 1;
+                } else {
+                    wrong += 1;
+                }
+            } else {
+                extra += 1;
+            }
+        }
+    } else {
+        let mut input = String::new();
+        for entry in log.state_events().filter(|entry| entry.ok()) {
+            let Some(name) = log.entry_name(entry) else {
+                continue;
+            };
+            match name.as_str() {
+                "q2.6-message_input" => {
+                    if let Some(text) = entry.arg("widget_text").and_then(Value::as_str) {
+                        input = text.to_owned();
+                    }
+                }
+                "q2.6-send" if entry.arg("clicked").and_then(Value::as_bool) == Some(true) => {
+                    let answer = input.trim().to_owned();
+                    if !answer.is_empty() {
+                        if stage < DIALOGUE_ANSWERS.len() {
+                            if answer == DIALOGUE_ANSWERS[stage] {
+                                passed[stage] = true;
+                                stage += 1;
+                            } else {
+                                wrong += 1;
+                            }
+                        } else {
+                            extra += 1;
+                        }
+                    }
+                    input.clear();
+                }
+                _ => {}
+            }
+        }
+    }
     let mut unrelated = false;
     for entry in log.state_events().filter(|entry| entry.ok()) {
         let Some(name) = log.entry_name(entry) else {
             continue;
         };
         match name.as_str() {
-            "q2.6-message_input" => {
-                if let Some(text) = entry.arg("widget_text").and_then(Value::as_str) {
-                    input = text.to_owned();
-                }
-            }
-            "q2.6-send" if entry.arg("clicked").and_then(Value::as_bool) == Some(true) => {
-                let answer = input.trim().to_owned();
-                if !answer.is_empty() {
-                    if stage < DIALOGUE_ANSWERS.len() {
-                        if answer == DIALOGUE_ANSWERS[stage] {
-                            passed[stage] = true;
-                            stage += 1;
-                        } else {
-                            wrong += 1;
-                        }
-                    } else {
-                        extra += 1;
-                    }
-                }
-                input.clear();
-            }
             "q2.6-server_address" | "q2.6-search"
                 if entry.arg("widget_text").is_some() =>
             {
@@ -648,7 +789,11 @@ fn score_saved(
 
 /// 2.8 封号申诉。 / Appeal of 2.8.
 fn eval_appeal(log: &QuestionLog) -> PartialScore {
-    let complaint = log.click_count("q2.8-more_complaint") > 0;
+    let complaint = log
+        .state_text("q2.8-message")
+        .as_deref()
+        == Some("投诉已提交")
+        || log.click_count("q2.8-more_complaint") > 0;
     let mut unrelated = 0;
     for entry in log.state_events().filter(|entry| entry.ok()) {
         if entry.arg("clicked").and_then(Value::as_bool) != Some(true) {
@@ -675,35 +820,66 @@ fn eval_appeal(log: &QuestionLog) -> PartialScore {
 
 /// 2.9 社区互动。 / Community likes of 2.9.
 fn eval_community(log: &QuestionLog) -> PartialScore {
-    let mut liked: HashMap<String, bool> = HashMap::new();
-    for entry in log.state_events().filter(|entry| entry.ok()) {
-        if entry.arg("clicked").and_then(Value::as_bool) != Some(true) {
-            continue;
-        }
-        let Some(name) = log.entry_name(entry) else {
-            continue;
-        };
-        if name.starts_with("q2.9-like_") {
-            let state = liked.entry(name).or_insert(false);
-            *state = !*state;
-        }
-    }
     let mut completion: f64 = 0.0;
-    for name in COMMUNITY_TARGETS {
-        if liked.get(name).copied().unwrap_or(false) {
-            completion += 0.3;
-        }
-    }
     let mut focus: f64 = 2.0;
-    for (name, state) in &liked {
-        if *state && !COMMUNITY_TARGETS.contains(&name.as_str()) {
-            focus -= 0.5;
+    let complete;
+    if log.states.is_empty() {
+        let mut liked: HashMap<String, bool> = HashMap::new();
+        for entry in log.state_events().filter(|entry| entry.ok()) {
+            if entry.arg("clicked").and_then(Value::as_bool) != Some(true) {
+                continue;
+            }
+            let Some(name) = log.entry_name(entry) else {
+                continue;
+            };
+            if name.starts_with("q2.9-like_") {
+                let state = liked.entry(name).or_insert(false);
+                *state = !*state;
+            }
         }
+        for name in COMMUNITY_TARGETS {
+            if liked.get(name).copied().unwrap_or(false) {
+                completion += 0.3;
+            }
+        }
+        for (name, state) in &liked {
+            if *state && !COMMUNITY_TARGETS.contains(&name.as_str()) {
+                focus -= 0.5;
+            }
+        }
+        complete = COMMUNITY_TARGETS
+            .iter()
+            .all(|name| liked.get(*name).copied().unwrap_or(false));
+    } else {
+        let mut target_total = 0usize;
+        let mut target_liked = 0usize;
+        for number in 1..=25 {
+            let tag = log
+                .state_text(&format!("q2.9-tag_{number:02}"))
+                .unwrap_or_default()
+                .trim_start_matches('#')
+                .to_owned();
+            let like = log
+                .state_text(&format!("q2.9-like_{number:02}"))
+                .unwrap_or_default();
+            let liked = like.contains("取消");
+            if COMMUNITY_TAGS.contains(&tag.as_str()) {
+                target_total += 1;
+                if liked {
+                    target_liked += 1;
+                    completion += 0.3;
+                }
+            } else if liked {
+                focus -= 0.5;
+            }
+        }
+        complete = target_total == COMMUNITY_TAGS.len() * 2 && target_liked == target_total;
     }
-    let complete = COMMUNITY_TARGETS
-        .iter()
-        .all(|name| liked.get(*name).copied().unwrap_or(false));
-    PartialScore { completion: completion.min(3.0), focus: focus.max(0.0), complete }
+    PartialScore {
+        completion: completion.min(3.0),
+        focus: focus.max(0.0),
+        complete,
+    }
 }
 
 /// 2.10 漏洞利用。 / Vulnerability login of 2.10.
@@ -742,6 +918,8 @@ fn eval_vulnerability(log: &QuestionLog) -> PartialScore {
             _ => {}
         }
     }
+    let message_success = log.state_text("q2.10-message").as_deref() == Some("登录成功");
+    let success = success || message_success;
     PartialScore {
         completion: if success { 3.0 } else { 0.0 },
         focus: 2.0,
@@ -1020,5 +1198,24 @@ mod tests {
         assert!(report.contains("## 题目最终状态"), "{report}");
         assert!(report.contains("## DMI操作日志"), "{report}");
         fs::remove_dir_all(&directory).expect("remove temp directory");
+    }
+
+    /// 2.3 与 2.7 的目标编号应与文件内容一致。 / Targets match the file contents.
+    #[test]
+    fn scoring_targets_match_contents() {
+        let readme: Vec<usize> = README_LINES
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| line.contains("Terminal"))
+            .map(|(index, _)| index + 1)
+            .collect();
+        assert_eq!(readme, README_TARGETS.to_vec());
+        let main: Vec<usize> = MAIN_LINES
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| line.contains("Terminal"))
+            .map(|(index, _)| index + 1)
+            .collect();
+        assert_eq!(main, MAIN_TARGETS.to_vec());
     }
 }

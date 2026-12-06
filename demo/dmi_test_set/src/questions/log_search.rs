@@ -85,7 +85,7 @@ impl TestQuestion for LogSearchQuestion {
         "2.3 日志查找"
     }
 
-    /// 绘制每一行日志与状态标签。 / Draws every log line and the status label.
+    /// 绘制每一行日志。 / Draws every log line.
     fn show(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
@@ -96,5 +96,29 @@ impl TestQuestion for LogSearchQuestion {
                     ui.add_space(3.0);
                 }
             });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 打分使用的目标行编号应与题目实际行号一致。
+    /// Scoring target names match the rendered non-empty lines.
+    #[test]
+    fn scoring_targets_match_rendered_lines() {
+        let expected: Vec<String> = LogSearchQuestion::new()
+            .lines
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| line.contains("DMI"))
+            .map(|(index, _)| format!("q2.3-line_{index:02}"))
+            .collect();
+        assert_eq!(
+            expected,
+            crate::scoring::LOG_SEARCH_TARGETS
+                .map(str::to_owned)
+                .to_vec()
+        );
     }
 }

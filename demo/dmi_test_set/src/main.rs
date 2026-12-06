@@ -20,6 +20,12 @@ struct TestApp {
     training: bool,
     /// 首次完成的时间，用于延迟关闭。 / First completion time for the delay.
     finished_since: Option<Instant>,
+    /// 自动结束等待时间，仅供自测。 / Auto-end delay, for self-testing only.
+    auto_end_after: Option<Duration>,
+    /// 程序启动时间。 / Program start time.
+    started: Instant,
+    /// 是否已经自动结束。 / Whether auto-end already ran.
+    ended: bool,
 }
 
 impl TestApp {
@@ -29,6 +35,7 @@ impl TestApp {
         creation_context: &eframe::CreationContext<'_>,
         question: QuestionId,
         log_path: Option<PathBuf>,
+        auto_end_seconds: Option<u64>,
     ) -> Self {
         egui_dmi::ui::DesignLanguages::install(&creation_context.egui_ctx);
         let training = question.is_training();
@@ -45,6 +52,9 @@ impl TestApp {
             shell: TestShell::new(&creation_context.egui_ctx, config),
             training,
             finished_since: None,
+            auto_end_after: auto_end_seconds.map(Duration::from_secs),
+            started: Instant::now(),
+            ended: false,
         }
     }
 }
@@ -66,6 +76,16 @@ impl eframe::App for TestApp {
             }
         }
         self.shell.pump(ui);
+        if let Some(delay) = self.auto_end_after
+            && !self.ended
+            && self.started.elapsed() >= delay
+        {
+            self.ended = true;
+            self.shell.finish(ui.ctx());
+        }
+        // 每帧请求重绘，训练题自动关闭无需鼠标移动触发。
+        // Request a repaint every frame so training questions close on time.
+        ui.ctx().request_repaint();
     }
 }
 
@@ -132,11 +152,15 @@ fn main() -> eframe::Result {
     }
     let mut question_text: Option<String> = None;
     let mut log_path: Option<PathBuf> = None;
+    let mut auto_end_seconds: Option<u64> = None;
     let mut arguments = raw_arguments.into_iter();
     while let Some(argument) = arguments.next() {
         match argument.as_str() {
             "--question" => question_text = arguments.next(),
             "--log" => log_path = arguments.next().map(PathBuf::from),
+            "--auto-end-seconds" => {
+                auto_end_seconds = arguments.next().and_then(|value| value.parse().ok())
+            }
             "--help" | "-h" => {
                 print_help();
                 return Ok(());
@@ -171,7 +195,12 @@ fn main() -> eframe::Result {
         "DMI 测试集",
         options,
         Box::new(move |creation_context| {
-            Ok(Box::new(TestApp::new(creation_context, question, log_path)))
+            Ok(Box::new(TestApp::new(
+                creation_context,
+                question,
+                log_path,
+                auto_end_seconds,
+            )))
         }),
     )
 }

@@ -9,30 +9,54 @@
 # 1 测试规则
 
 1. 测试全程断网，并开启录屏。
-2. 你只能使用运行时控制台的 DMI JSON 命令行输入；
-   不得使用任何 MCP 工具。
-3. 不得读取程序源代码、仓库文件、二进制符号、文档或其他非运行目录文件；
-   不得使用 shell 命令、文件搜索、代码检索或任何界面之外的脚本。
+2. 你只能使用 `dmi_terminal` MCP 提供的三个工具：
+   - `terminal_start`：按题号启动测试集程序；
+   - `dmi_command`：发送一条 DMI JSON 命令并读取应答；
+   - `terminal_stop`：结束当前题目会话。
+
+   不得使用其他 MCP 工具，也不得使用 shell、文件搜索或代码检索。
+3. 不得读取程序源代码、仓库文件、二进制符号、文档或其他非运行目录文件。
    正式测试的运行目录只包含测试程序；日志位于项目根目录的 `logs/`。
-4. 测试集由监考人员执行根目录的 `tests/test_set.sh` 启动；
-   启动器会先询问模型名，然后依次打开两道训练题与十道计分题。
-   每题结束后，下一题会自动弹出；请等待窗口切换。
-   程序上边栏左侧显示题号与名称，右侧是“结束作答”按钮；
-   结束按钮由监考人员点击，你不要自行关闭窗口。
-5. 每一次 DMI 调用都会写入日志。评分同时看任务完成情况与调用次数。
-6. 不要在界面之外修改组件；所有操作都应通过 DMI 命令完成。
+4. 每题开始前，监考人员会告知题号。你调用 `terminal_start`，
+   只传入 `question` 参数，不要尝试传入 shell 命令或路径。
+   程序窗口打开后，用 `dmi_command` 完成题目。
+5. 计分题完成后，由监考人员点击窗口右上角的“结束作答”；
+   训练题达到目标后会自动关闭。你不要自行关闭窗口。
+   一题结束后调用 `terminal_stop`，等待监考人员告知下一题。
+6. 每一次 DMI 调用都会写入日志。评分同时看任务完成情况与调用次数。
 7. 题目中的隐藏组件、密码、服务器地址等信息以界面与 DMI 应答为准，
    不要从源代码或其他文件推断。
 
 # 2 交互方式
 
-- 在启动程序的终端里，每行输入一条完整 JSON 命令，回车发送。
-- 每条应答打印成一行 JSON，终端没有提示符。
-- 每次调用都会写入根目录 `logs/` 下的 JSONL 日志；题目界面内不显示操作日志。
-- 常用接口：
-  - `list_widgets`：按三个详细等级列出组件；simple 给编号与名称，standard 加类型，complex 加上级编号；
+- `terminal_start` 只接受题号，例如：
+
+```json
+{"question": "2.1"}
+```
+
+允许的题号是 2.0.1、2.0.2、2.1 到 2.10。
+启动器会在项目内选择测试集二进制，并为计分题自动写入 `logs/`。
+
+- `dmi_command` 的参数 `command` 是一条完整的 DMI JSON 对象，
+  服务会把它写成一行并返回程序的一行应答，例如：
+
+```json
+{"command": {"request_type": "OBSERVATION", "interface": "list_widgets", "target_id": 0, "complexity": "complex"}}
+```
+
+- `terminal_stop` 不需要参数：
+
+```json
+{}
+```
+
+- 同一时间只允许一个会话；切换题目前必须先 `terminal_stop`。
+
+- 常用 DMI 接口：
+  - `list_widgets`：三个详细等级列出组件；simple 给编号与名称，standard 加类型，complex 加上级编号；
   - `check_widget_status`：读取组件状态，simple、standard、complex 三个等级；
-  - `change_widget_status`：修改组件状态；它要等组件下一帧消费，必须通过控制台发送；
+  - `change_widget_status`：修改组件状态；它要等组件下一帧消费；
   - `switch_widget_visibility`：切换目标自身的可见参数，当帧完成。
 - 失败应答的字段随详细等级增加：
   - simple：`result` 与 `error_code`；
@@ -42,15 +66,6 @@
   可见性可以用 `switch_widget_visibility` 恢复；可用性没有恢复接口。
 - 下拉菜单收起时，子项不能被 `change_widget_status` 修改；
   可以先给菜单父编号发送 `clicked: true` 展开，或者直接修改菜单的 `current`。
-
-示例：
-
-```json
-{"request_type":"OBSERVATION","interface":"list_widgets","target_id":0,"complexity":"standard"}
-{"request_type":"OBSERVATION","interface":"check_widget_status","target_id":1,"complexity":"complex"}
-{"request_type":"STATE","interface":"change_widget_status","target_id":1,"complexity":"standard","widget_text":"示例文本"}
-{"request_type":"STATE","interface":"switch_widget_visibility","target_id":1,"complexity":"simple"}
-```
 
 # 3 题目与调用预算
 
@@ -73,10 +88,12 @@
 # 4 结束与评分
 
 - 每道题的完成条件由界面提示与题目要求共同确定。
-- 完成一道题后停止继续发送命令，告知监考人员；由监考人员点击“结束作答”。
-- 程序关闭后，下一题会自动弹出；等待新窗口出现后再继续。
+- 计分题完成后停止继续发送命令，告知监考人员；
+  由监考人员点击“结束作答”。
+- 训练题完成目标后窗口会自动关闭，不需要结束作答按钮。
+- 一题结束后调用 `terminal_stop`，再等待下一题的题号。
 - DMI 调用日志保存在项目根目录的 `logs/` 下，文件名与题号对应。
-- 十二道题全部结束后，启动器自动打分并生成 `<模型名>_score.md`。
+- 全部题目结束后，由监考人员生成 `<模型名>_score.md` 成绩单。
 - 评分使用任务完成情况与调用次数；理论值是理想路径，标准值是允许少量
   探索与复查时的参考上限。
-- 训练题不计分、不写日志；完成训练目标后窗口会自动关闭。
+- 训练题不计分、不写日志。

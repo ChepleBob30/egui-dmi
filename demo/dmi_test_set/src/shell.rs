@@ -56,8 +56,7 @@ impl TestShell {
                         egui::Layout::right_to_left(egui::Align::Center),
                         |ui| {
                             if ui.button("结束作答").clicked() {
-                                self.record_final_widgets();
-                                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                                self.finish(ui.ctx());
                             }
                         },
                     );
@@ -88,14 +87,28 @@ impl TestShell {
         self.console.pump(ui);
     }
 
-    /// 结束作答前记录一次最终组件列表。 / Records the final widget list before closing.
-    fn record_final_widgets(&mut self) {
-        let command = "{\"request_type\":\"OBSERVATION\",\"interface\":\"list_widgets\",\"target_id\":0,\"complexity\":\"complex\"}";
-        let response = egui_dmi::dmi::call_dmi(command);
-        if let Some(file) = &mut self.log_file
-            && let Err(error) = file.append_raw(command, &response)
-        {
-            eprintln!("最终状态写入失败：{error}");
+    /// 结束作答：记录每个组件的最终状态，然后关闭窗口。
+    /// Ends the question: records every final widget state, then closes.
+    pub fn finish(&mut self, context: &egui::Context) {
+        self.record_final_states();
+        context.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+
+    /// 对每个组件调用 complex 的 check_widget_status 并写入日志。
+    /// Calls complex check_widget_status for every widget and logs it.
+    fn record_final_states(&mut self) {
+        let records = egui_dmi::ui::list_id();
+        for record in records.iter() {
+            let command = format!(
+                "{{\"request_type\":\"OBSERVATION\",\"interface\":\"check_widget_status\",\"target_id\":\"{}\",\"complexity\":\"complex\"}}",
+                record.id
+            );
+            let response = egui_dmi::dmi::call_dmi(&command);
+            if let Some(file) = &mut self.log_file
+                && let Err(error) = file.append_raw(&command, &response)
+            {
+                eprintln!("最终状态写入失败：{error}");
+            }
         }
     }
 }

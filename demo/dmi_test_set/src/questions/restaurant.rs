@@ -1,4 +1,4 @@
-//! 2.0.1 饭店服务训练题：从五个下拉与三个复选框里挑选一餐。
+//! 2.0.1 饭店服务训练题：从四个下拉与三个复选框里挑选一餐。
 //! 2.0.1 Restaurant training: pick a meal from five selects and three checkboxes.
 
 use crate::questions::TestQuestion;
@@ -173,8 +173,6 @@ fn dish_by_text(text: &str) -> Option<&'static Dish> {
 
 /// 2.0.1 的绑定数据。 / Bound data of training question 2.0.1.
 pub struct RestaurantTraining {
-    /// 当前风味。 / Selected flavor.
-    flavor: String,
     /// 当前主食。 / Selected staple.
     staple: String,
     /// 当前菜品。 / Selected dish.
@@ -183,8 +181,6 @@ pub struct RestaurantTraining {
     snack: String,
     /// 当前饮料。 / Selected drink.
     drink: String,
-    /// 风味候选。 / Flavor options.
-    flavors: Vec<String>,
     /// 主食候选。 / Staple options.
     staples: Vec<String>,
     /// 菜品候选。 / Dish options.
@@ -208,20 +204,15 @@ pub struct RestaurantTraining {
 impl RestaurantTraining {
     /// 建立初始选择与下拉候选。 / Builds initial choices and options.
     pub fn new() -> Self {
-        let flavors: Vec<String> = ["中式简餐", "日式料理", "西式快餐", "韩式风味", "健康轻食"]
-            .map(str::to_owned)
-            .to_vec();
         let staples = options_for("主食");
         let dishes = options_for("菜品");
         let snacks = options_for("小吃");
         let drinks = options_for("饮料");
         Self {
-            flavor: flavors[0].clone(),
             staple: staples[0].clone(),
             dish: dishes[0].clone(),
             snack: snacks[0].clone(),
             drink: drinks[0].clone(),
-            flavors,
             staples,
             dishes,
             snacks,
@@ -282,7 +273,7 @@ impl TestQuestion for RestaurantTraining {
         "2.0.1 饭店服务（训练）"
     }
 
-    /// 绘制五个下拉、复选框、顾客要求与确认按钮。
+    /// 绘制四个下拉、复选框、顾客要求与确认按钮。
     /// Draws five selects, three checkboxes, the requirements and the button.
     fn show(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical()
@@ -290,7 +281,6 @@ impl TestQuestion for RestaurantTraining {
             .show(ui, |ui| {
                 egui::ScrollArea::horizontal().show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        Self::select_row(ui, "风味", "q2.0.1-flavor", &mut self.flavor, &self.flavors);
                         Self::select_row(ui, "主食", "q2.0.1-staple", &mut self.staple, &self.staples);
                         Self::select_row(ui, "菜品", "q2.0.1-dish", &mut self.dish, &self.dishes);
                         Self::select_row(ui, "小吃", "q2.0.1-snack", &mut self.snack, &self.snacks);

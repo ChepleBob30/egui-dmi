@@ -81,19 +81,20 @@ logs/2_10.jsonl
 当前结束作答按钮只关闭窗口。改为：
 
 1. 点击“结束作答”时，程序先同步已有日志；
-2. 程序自行调用一次：
+2. 读取当前注册表里的全部组件编号；
+3. 对每个组件编号调用一次：
 
 ```json
-{"request_type":"OBSERVATION","interface":"list_widgets","target_id":0,"complexity":"complex"}
+{"request_type":"OBSERVATION","interface":"check_widget_status","target_id":"<编号>","complexity":"complex"}
 ```
 
-3. 把这次调用与应答追加到本题日志末尾；
-4. 然后关闭窗口。
+4. 把每次调用与应答按顺序追加到本题日志末尾；
+5. 然后关闭窗口。
 
-这样每题日志的最后一条 `list_widgets`（complex）就是题目最终状态。
-它包含全部已登记组件的编号、名称、类型与父编号。
+这样每题日志末尾会有一组 `check_widget_status`（complex）记录，
+覆盖全部已登记组件，包含文本、选中项、数值、勾选状态、可用与可见状态。
 
-训练题没有日志与结束作答按钮，不产生这条记录。
+训练题没有日志与结束作答按钮，不产生这些记录。
 
 ### 2.3 日志缺失与空日志
 
@@ -333,7 +334,7 @@ n > standard                      -> 5 - 0.5 * (standard - theoretical)
 - 得分细则按 2.1 到 2.10 排列；
 - 分数是整数时显示整数，有半点时显示一位小数；
 - 缺少日志的题目在得分细则中记 0，并在最终状态与日志位置写明原因；
-- 最终状态使用该题最后一条 complex 的 `list_widgets` 应答；
+- 最终状态是该题全部 `check_widget_status`（complex）应答组成的数组；
 - 操作日志保留原始 JSONL 行，放在 `jsonl` 代码块中。
 
 ### 4.3 命令行接口
@@ -387,7 +388,8 @@ dmi-test-set --score --logs <日志目录> --model <模型名> --output <成绩�
 
 ### 5.3 `demo/dmi_test_set/src/shell.rs`
 
-- 结束作答时追加一次 `list_widgets` complex 调用与应答；
+- 结束作答时读取注册表，对每个组件追加一次
+  `check_widget_status`（complex）调用与应答；
 - 日志文件增加写入单条“命令与应答”的方法；
 - 训练题仍然不创建日志、不追加记录。
 
@@ -435,7 +437,7 @@ dmi-test-set --score --logs <日志目录> --model <模型名> --output <成绩�
 | 2.7 未保存 | 只按最后一次保存快照计分，未保存的修改不得分 |
 | 2.6 重试 | 正确一次得正分，每次错误各扣 0.5，允许重试 |
 | 2.9 取消点赞 | 以最终状态为准，不按点击次数计分 |
-| 组件编号映射 | 以每题最后一条 complex 的 `list_widgets` 为准 |
+| 组件编号映射 | 以每题 `check_widget_status` 应答里的 `widget_id` 与 `widget_name` 为准 |
 | 模型名文件名 | 由启动器在终端询问，不安全字符替换为下划线，避免写到其他目录 |
 | 部分题目失败 | 继续跑完并生成部分成绩单，最后返回非零状态 |
 
