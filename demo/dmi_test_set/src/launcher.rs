@@ -3,7 +3,7 @@
 
 use crate::scoring;
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -47,9 +47,13 @@ pub fn run(logs_dir: PathBuf) -> Result<(), String> {
     }
     let root = logs_dir.parent().unwrap_or_else(|| Path::new("."));
     let safe_name = sanitize(&model);
-    let output = root.join(format!("{safe_name}_score.md"));
+    let score_dir = std::env::var_os("DMI_SCORE_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join("score"));
+    fs::create_dir_all(&score_dir).map_err(|error| format!("无法创建成绩目录：{error}"))?;
+    let output = score_dir.join(format!("{safe_name}_score.md"));
     scoring::run(&logs_dir, &model, &output)?;
-    println!("成绩单：{}", output.display());
+    eprintln!("成绩单：{}", output.display());
     if failed.is_empty() {
         Ok(())
     } else {
@@ -59,6 +63,15 @@ pub fn run(logs_dir: PathBuf) -> Result<(), String> {
 
 /// 在终端询问模型名。 / Asks for the model name in the terminal.
 fn prompt_model() -> Result<String, String> {
+    if let Ok(name) = std::env::var("DMI_MODEL_NAME") {
+        let name = name.trim();
+        if !name.is_empty() {
+            return Ok(name.to_owned());
+        }
+    }
+    if !io::stdin().is_terminal() {
+        return Ok("mcp-agent".to_owned());
+    }
     eprint!("请输入模型名：");
     io::stderr().flush().ok();
     let mut line = String::new();

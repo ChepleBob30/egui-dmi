@@ -11,7 +11,7 @@
 - 新增打分模式 `dmi-test-set --score`：
   - 读取 `logs/` 下的十份 JSONL 日志；
   - 按完成度、接口调用数、专注度三个维度计分；
-  - 生成 Markdown 成绩单 `<模型名>_score.md`。
+  - 在 `score/` 目录生成 Markdown 成绩单 `<模型名>_score.md`。
 - 结束作答时对每个组件追加一次 complex 的 `check_widget_status`，
   作为题目最终状态写入日志。
 - 成绩单包含总览、得分细则、题目最终状态与 DMI 操作日志。

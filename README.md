@@ -42,7 +42,7 @@ The demos start a graphical window and a runtime console. Type one JSON
 command per line in the terminal that started the program. Every response is
 printed as one JSON line; the terminal has no prompt.
 The test set writes every call to a JSONL log under `logs/`.
-After all questions finish, it writes `<model-name>_score.md` in the project root.
+After all questions finish, it writes `score/<model-name>_score.md`.
 
 ```json
 {"request_type":"OBSERVATION","interface":"list_widgets","target_id":0,"complexity":"standard"}

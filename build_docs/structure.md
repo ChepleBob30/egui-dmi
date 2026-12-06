@@ -18,6 +18,7 @@ egui-dmi/
 │   ├── aim.md                     # 受测模型的测试规则、交互方式、目标与调用预算。
 │   └── test_set.sh                # 构建、准备运行目录并调用交互式启动器。
 ├── logs/                          # 运行时 DMI 日志（运行时生成，不提交）。
+├── score/                         # 自动生成的成绩单（运行时生成，不提交）。
 ├── src/
 │   ├── lib.rs                     # 项目简介，以及各顶层模块的挂载位置。
 │   ├── ui.rs                      # 界面层的总入口：
@@ -145,7 +146,7 @@ egui-dmi/
 │       │       └── vulnerability.rs    # 2.10 漏洞利用。
 ├── tools/
 │   └── dmi_mcp/
-│       ├── server.py              # 零依赖的 stdio MCP：按题号启动测试集并收发 DMI 指令。
+│       ├── server.py              # 零依赖的 stdio MCP：一键启动 tests/test_set.sh 并收发 DMI 指令。
 │       └── README.md              # MCP 安装配置、工具说明与 DMI 使用示例。
 ├── docs/
 │   ├── design-system.md           # 设计参数与组件外观规范的说明文档。

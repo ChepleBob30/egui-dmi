@@ -4,6 +4,8 @@ set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 mkdir -p logs
+SCORE_DIR="$ROOT/score"
+mkdir -p "$SCORE_DIR"
 
 # 构建测试集；输出写入日志，避免测试终端出现源码路径。
 if ! cargo build --release -p dmi-test-set > logs/build.log 2>&1; then
@@ -24,10 +26,11 @@ fi
 if ! (
     cd "$RUN_DIR"
     export RUST_BACKTRACE=0
+    export DMI_SCORE_DIR="$SCORE_DIR"
     exec ./dmi-test-set --launch --logs "$ROOT/logs"
 ); then
     printf '%s\n' "测试或打分失败" >&2
     exit 1
 fi
 
-printf '%s\n' "测试完成，成绩单见项目根目录。" >&2
+printf '%s\n' "测试完成，成绩单已写入 score 目录。" >&2

@@ -40,7 +40,7 @@ cargo run -p dmi-gate
 示例程序会同时打开图形窗口与运行时控制台。在启动程序的终端里每行输入一条
 JSON 命令；每条应答打印成一行 JSON，终端没有提示符。
 测试集会把每一次调用写入根目录 `logs/` 下的 JSONL 日志。
-全部题目结束后，在项目根目录生成 `<模型名>_score.md` 成绩单。
+全部题目结束后，在 `score/` 目录生成 `<模型名>_score.md` 成绩单。
 
 ```json
 {"request_type":"OBSERVATION","interface":"list_widgets","target_id":0,"complexity":"standard"}

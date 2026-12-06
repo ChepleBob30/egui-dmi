@@ -18,36 +18,10 @@ from pathlib import Path
 from typing import Any, Deque, Optional
 
 SERVER_NAME = "dmi-terminal"
-SERVER_VERSION = "2.0.0"
+SERVER_VERSION = "3.0.0"
 DEFAULT_PROTOCOL = "2024-11-05"
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-
-# 题号到日志文件名的映射；训练题不写日志。
-# Question id to log file name; training questions have no log.
-QUESTION_LOGS = {
-    "2.0.1": None,
-    "2.0.2": None,
-    "2.1": "2_1.jsonl",
-    "2.2": "2_2.jsonl",
-    "2.3": "2_3.jsonl",
-    "2.4": "2_4.jsonl",
-    "2.5": "2_5.jsonl",
-    "2.6": "2_6.jsonl",
-    "2.7": "2_7.jsonl",
-    "2.8": "2_8.jsonl",
-    "2.9": "2_9.jsonl",
-    "2.10": "2_10.jsonl",
-}
-
-# 按顺序查找测试集二进制；只使用项目内的相对位置。
-# Test-program candidates in order; only project-relative locations are used.
-BINARY_CANDIDATES = [
-    PROJECT_ROOT / "target/dmi_test_set/run/dmi-test-set",
-    PROJECT_ROOT / "target/release/dmi-test-set",
-    PROJECT_ROOT / "target/debug/dmi-test-set",
-]
-
 
 def log(message: str) -> None:
     """把调试信息写入标准错误，避免污染 MCP 通道。"""
@@ -58,11 +32,12 @@ def log(message: str) -> None:
 class TerminalSession:
     """一个受管的测试集进程。 / One managed test-set process."""
 
-    def __init__(self, arguments: list[str], cwd: Path) -> None:
+    def __init__(self, arguments: list[str], cwd: Path, env: dict[str, str]) -> None:
         self.arguments = arguments
         self.proc = subprocess.Popen(
             arguments,
             cwd=str(cwd),
+            env=env,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -144,33 +119,21 @@ class TerminalSession:
 SESSION: Optional[TerminalSession] = None
 
 
-def find_binary() -> Path:
-    """在项目内查找最新的测试集二进制。 / Finds the newest test binary."""
-    available = [candidate for candidate in BINARY_CANDIDATES if candidate.is_file()]
-    if available:
-        return max(available, key=lambda path: path.stat().st_mtime)
-    raise RuntimeError(
-        "dmi-test-set binary not found; run tests/test_set.sh once to prepare it"
-    )
-
-
 def tool_terminal_start(arguments: dict[str, Any]) -> str:
-    """按题号启动测试程序，不接受自定义命令。"""
+    """启动 tests/test_set.sh，由脚本和启动器负责切题。"""
     global SESSION
-    question = arguments.get("question")
-    if not isinstance(question, str) or question not in QUESTION_LOGS:
-        raise RuntimeError("question must be one of " + ", ".join(QUESTION_LOGS))
+    if arguments:
+        raise RuntimeError("terminal_start takes no arguments")
     if SESSION is not None and SESSION.running():
         raise RuntimeError("a test process is already running; call terminal_stop first")
-    binary = find_binary()
-    command = [str(binary), "--question", question]
-    log_file = QUESTION_LOGS[question]
-    if log_file is not None:
-        logs_dir = PROJECT_ROOT / "logs"
-        logs_dir.mkdir(parents=True, exist_ok=True)
-        command += ["--log", str(logs_dir / log_file)]
-    SESSION = TerminalSession(command, PROJECT_ROOT)
-    return f"started question={question} pid={SESSION.proc.pid}"
+    script = PROJECT_ROOT / "tests/test_set.sh"
+    if not script.is_file():
+        raise RuntimeError("tests/test_set.sh not found")
+    environment = os.environ.copy()
+    environment.setdefault("DMI_MODEL_NAME", "mcp-agent")
+    environment.setdefault("DMI_SCORE_DIR", str(PROJECT_ROOT / "score"))
+    SESSION = TerminalSession(["/bin/sh", str(script)], PROJECT_ROOT, environment)
+    return f"started tests/test_set.sh pid={SESSION.proc.pid}"
 
 
 def require_session() -> TerminalSession:
@@ -190,7 +153,7 @@ def tool_dmi_command(arguments: dict[str, Any]) -> str:
         line = command
     else:
         raise RuntimeError("command must be a JSON object or a string")
-    timeout_ms = int(arguments.get("timeout_ms", 5000))
+    timeout_ms = int(arguments.get("timeout_ms", 15000))
     session.send(line)
     reply = session.read(timeout_ms / 1000.0)
     if reply is None:
@@ -212,18 +175,8 @@ def tool_terminal_stop(arguments: dict[str, Any]) -> str:
 TOOLS = [
     {
         "name": "terminal_start",
-        "description": "Start the DMI test program for one question id. No custom shell command is accepted.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "question": {
-                    "type": "string",
-                    "enum": list(QUESTION_LOGS),
-                    "description": "Question id such as 2.1, 2.7 or 2.0.1.",
-                }
-            },
-            "required": ["question"],
-        },
+        "description": "Start tests/test_set.sh. The script and launcher control question switching; no arguments are accepted.",
+        "inputSchema": {"type": "object", "properties": {}},
     },
     {
         "name": "dmi_command",
@@ -235,7 +188,7 @@ TOOLS = [
                     "type": ["object", "string"],
                     "description": "DMI command object or a complete JSON string.",
                 },
-                "timeout_ms": {"type": "integer", "default": 5000},
+                "timeout_ms": {"type": "integer", "default": 15000},
             },
             "required": ["command"],
         },
