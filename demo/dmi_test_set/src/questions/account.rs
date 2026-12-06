@@ -100,15 +100,15 @@ impl AccountQuestion {
     fn show_message(&self, ui: &mut egui::Ui) {
         if !self.message.is_empty() {
             DMILabel::body(self.message.as_str())
-                .dmi_name("q24_message")
+                .dmi_name("q2.4-message")
                 .show(ui);
         }
         let status = if self.finished() {
             "已完成"
         } else {
-            "未完成"
+            ""
         };
-        DMILabel::body(status).dmi_name("q24_status").show(ui);
+        DMILabel::body(status).dmi_name("q2.4-status").show(ui);
     }
 }
 
@@ -130,25 +130,25 @@ impl TestQuestion for AccountQuestion {
                             ui.horizontal(|ui| {
                                 ui.label("账户名");
                                 let _ = DMITextInput::new(&mut self.login_name)
-                                    .dmi_name("q24_login_name")
+                                    .dmi_name("q2.4-login_name")
                                     .show(ui);
                             });
                             ui.horizontal(|ui| {
                                 ui.label("密码　");
                                 let _ = DMITextInput::new(&mut self.login_password)
                                     .password(true)
-                                    .dmi_name("q24_login_password")
+                                    .dmi_name("q2.4-login_password")
                                     .show(ui);
                             });
                             ui.horizontal(|ui| {
                                 let login = DMIButton::primary("登录")
-                                    .dmi_name("q24_login_button")
+                                    .dmi_name("q2.4-login_button")
                                     .show(ui);
                                 if login.clicked {
                                     self.login();
                                 }
                                 let register = DMIButton::new("注册")
-                                    .dmi_name("q24_register_link")
+                                    .dmi_name("q2.4-register_link")
                                     .show(ui);
                                 if register.clicked {
                                     self.page = AccountPage::Register;
@@ -160,31 +160,31 @@ impl TestQuestion for AccountQuestion {
                             ui.horizontal(|ui| {
                                 ui.label("账户名");
                                 let _ = DMITextInput::new(&mut self.register_name)
-                                    .dmi_name("q24_register_name")
+                                    .dmi_name("q2.4-register_name")
                                     .show(ui);
                             });
                             ui.horizontal(|ui| {
                                 ui.label("密码　");
                                 let _ = DMITextInput::new(&mut self.register_password)
                                     .password(true)
-                                    .dmi_name("q24_register_password")
+                                    .dmi_name("q2.4-register_password")
                                     .show(ui);
                             });
                             ui.horizontal(|ui| {
                                 ui.label("邮箱　");
                                 let _ = DMITextInput::new(&mut self.register_email)
-                                    .dmi_name("q24_register_email")
+                                    .dmi_name("q2.4-register_email")
                                     .show(ui);
                             });
                             ui.horizontal(|ui| {
                                 let register = DMIButton::primary("注册")
-                                    .dmi_name("q24_register_button")
+                                    .dmi_name("q2.4-register_button")
                                     .show(ui);
                                 if register.clicked {
                                     self.register();
                                 }
                                 let back = DMIButton::new("返回")
-                                    .dmi_name("q24_back_button")
+                                    .dmi_name("q2.4-back_button")
                                     .show(ui);
                                 if back.clicked {
                                     self.page = AccountPage::Login;

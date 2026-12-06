@@ -126,7 +126,8 @@ egui-dmi/
 │       ├── Cargo.toml             # 依赖 eframe 0.38、本库与 serde_json。
 │       ├── src/
 │       │   ├── main.rs            # 命令行解析、TestApp、窗口入口。
-│       │   ├── shell.rs           # 上边栏、结束作答按钮、DMI 日志面板与 JSONL 日志文件。
+│       │   ├── shell.rs           # 上边栏、结束作答按钮与 JSONL 日志文件；
+│       │   │                      #   题目内不显示操作日志，命令由终端逐行输入。
 │       │   ├── questions.rs       # TestQuestion trait、QuestionId 与构造分派。
 │       │   └── questions/
 │       │       ├── basic.rs            # 2.1 基础操作。
@@ -152,6 +153,12 @@ egui-dmi/
 
 ## 变更记录说明
 
+- 2026-12-06：新增终端行编辑修复蓝图 `test_set_phase2.md`：
+  分析方向键、退格与中文输入法问题的根因，推荐 rustyline 加 TTY 自动检测，
+  并保留管道模式的一行 JSON 行为。
+- 2026-12-06：移除题目内日志面板与“未完成”提示；DMI 调用只写入根目录
+  `logs/` 下的 JSONL 文件，题目界面内不显示操作日志；状态标签只有在完成时
+  显示“已完成”；命令仍由终端逐行输入，不提供 GUI 命令输入框。
 - 2026-12-06：测试集启动结构收拢：`tests/test_set.sh` 自行构建、准备运行目录、
   逐题启动并写入根目录 `logs/`；删除 `demo/dmi_test_set/questions/` 与
   `demo/dmi_test_set/build_run.sh`，`aim.md` 位于 `tests/`。

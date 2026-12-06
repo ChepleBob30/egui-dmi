@@ -81,7 +81,7 @@ impl SettingsQuestion {
         if self.finished() {
             "已完成".to_owned()
         } else {
-            "未完成：请修改用户名、画质、预设与速度，并保持其余参数不变。".to_owned()
+            String::new()
         }
     }
 }
@@ -100,24 +100,24 @@ impl TestQuestion for SettingsQuestion {
                 ui.horizontal(|ui| {
                     ui.label("用户名");
                     let _ = DMITextInput::new(&mut self.username)
-                        .dmi_name("username_field")
+                        .dmi_name("q2.5-username_field")
                         .show(ui);
                 });
                 ui.horizontal(|ui| {
                     ui.label("密码　");
                     let _ = DMITextInput::new(&mut self.password)
                         .password(true)
-                        .dmi_name("password_field")
+                        .dmi_name("q2.5-password_field")
                         .show(ui);
                 });
                 let _ = DMICheckbox::new(&mut self.notifications_on, "开启通知")
-                    .dmi_name("notify_checkbox")
+                    .dmi_name("q2.5-notify_checkbox")
                     .show(ui);
                 ui.horizontal(|ui| {
                     ui.label("画质　");
                     for option in self.quality_options.clone() {
                         let _ = DMIRadio::in_group(
-                            "quality_radio",
+                            "q2.5-quality_radio",
                             &mut self.quality_mode,
                             &option,
                         )
@@ -127,47 +127,47 @@ impl TestQuestion for SettingsQuestion {
                 ui.horizontal(|ui| {
                     ui.label("外观　");
                     let _ = DMISelect::new(
-                        "theme_selector",
+                        "q2.5-theme_selector",
                         &mut self.appearance_name,
                         &self.appearance_options,
                     )
-                    .dmi_name("theme_selector")
+                    .dmi_name("q2.5-theme_selector")
                     .individual_ids()
                     .show(ui);
                     ui.label("模式　");
                     let _ = DMISelect::new(
-                        "operation_mode",
+                        "q2.5-operation_mode",
                         &mut self.operation_name,
                         &self.operation_options,
                     )
-                    .dmi_name("operation_mode")
+                    .dmi_name("q2.5-operation_mode")
                     .show(ui);
                 });
                 ui.horizontal(|ui| {
                     ui.label("预设　");
                     let _ = DMISelect::grouped(
-                        "preset_selector",
+                        "q2.5-preset_selector",
                         &mut self.preset_name,
                         PRESET_GROUPS,
                     )
-                    .dmi_name("preset_selector")
+                    .dmi_name("q2.5-preset_selector")
                     .show(ui);
                 });
                 ui.horizontal(|ui| {
                     let _ = DMISlider::new(&mut self.speed_value, 0.0..=2.0)
                         .label("速度")
-                        .dmi_name("speed_slider")
+                        .dmi_name("q2.5-speed_slider")
                         .show(ui);
                 });
                 ui.horizontal(|ui| {
                     let _ = DMISlider::new(&mut self.volume_value, 0..=100)
                         .label("音量")
-                        .dmi_name("volume_slider")
+                        .dmi_name("q2.5-volume_slider")
                         .show(ui);
                 });
                 let status = self.status_text();
                 DMILabel::body(&status)
-                    .dmi_name("q25_status")
+                    .dmi_name("q2.5-status")
                     .show(ui);
             });
     }

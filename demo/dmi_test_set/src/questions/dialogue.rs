@@ -129,7 +129,7 @@ impl DialogueQuestion {
         if self.stage >= QUESTIONS.len() {
             "已完成".to_owned()
         } else {
-            format!("未完成：当前第 {} 个问题。", self.stage + 1)
+            String::new()
         }
     }
 }
@@ -142,14 +142,14 @@ impl TestQuestion for DialogueQuestion {
 
     /// 绘制左侧设置栏与右侧对话。 / Draws the left settings and right dialogue.
     fn show(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::left("q26_left")
+        egui::Panel::left("q2.6-left")
             .resizable(true)
             .default_size(280.0)
             .show(ui, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     let show_server =
                         DMICheckbox::new(&mut self.show_server, "显示服务器地址")
-                            .dmi_name("q26_show_server")
+                            .dmi_name("q2.6-show_server")
                             .show(ui);
                     if show_server.changed && self.show_server {
                         self.server_address = ADDRESS.to_owned();
@@ -157,39 +157,39 @@ impl TestQuestion for DialogueQuestion {
                     ui.horizontal(|ui| {
                         ui.label("服务器地址");
                         let _ = DMITextInput::new(&mut self.server_address)
-                            .dmi_name("q26_server_address")
+                            .dmi_name("q2.6-server_address")
                             .show(ui);
                     });
                     let _ = DMICheckbox::new(&mut self.mute, "消息免打扰")
-                        .dmi_name("q26_mute")
+                        .dmi_name("q2.6-mute")
                         .show(ui);
                     let _ = DMICheckbox::new(&mut self.pin, "置顶聊天")
-                        .dmi_name("q26_pin")
+                        .dmi_name("q2.6-pin")
                         .show(ui);
                     let _ = DMIButton::destructive("清空聊天记录")
-                        .dmi_name("q26_clear")
+                        .dmi_name("q2.6-clear")
                         .show(ui);
                     let show_client = DMIButton::primary("显示客户端信息")
-                        .dmi_name("q26_show_client")
+                        .dmi_name("q2.6-show_client")
                         .show(ui);
                     if show_client.clicked {
                         self.show_client = true;
                     }
                     if self.show_client {
                         DMILabel::body(CLIENT_INFO)
-                            .dmi_name("q26_client_info")
+                            .dmi_name("q2.6-client_info")
                             .show(ui);
                     }
                     DMILabel::caption("用户：Amy、Bob、Chris、Danny、Alex、Boris").show(ui);
                     ui.horizontal(|ui| {
                         ui.label("查找　");
                         let _ = DMITextInput::new(&mut self.search_text)
-                            .dmi_name("q26_search")
+                            .dmi_name("q2.6-search")
                             .show(ui);
                     });
                     self.search_result = Self::search_result(&self.search_text);
                     DMILabel::body(self.search_result.as_str())
-                        .dmi_name("q26_search_result")
+                        .dmi_name("q2.6-search_result")
                         .show(ui);
                 });
             });
@@ -200,15 +200,15 @@ impl TestQuestion for DialogueQuestion {
                 .stick_to_bottom(true)
                 .show(ui, |ui| {
                     DMILabel::body(self.transcript.as_str())
-                        .dmi_name("q26_transcript")
+                        .dmi_name("q2.6-transcript")
                         .show(ui);
                 });
             ui.horizontal(|ui| {
                 let _ = DMITextInput::new(&mut self.message_input)
-                    .dmi_name("q26_message_input")
+                    .dmi_name("q2.6-message_input")
                     .show(ui);
                 let send = DMIButton::primary("发送")
-                    .dmi_name("q26_send")
+                    .dmi_name("q2.6-send")
                     .show(ui);
                 if send.clicked {
                     self.send();
@@ -216,7 +216,7 @@ impl TestQuestion for DialogueQuestion {
             });
             let status = self.status_text();
                 DMILabel::body(&status)
-                .dmi_name("q26_status")
+                .dmi_name("q2.6-status")
                 .show(ui);
         });
     }

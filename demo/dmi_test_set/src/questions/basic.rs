@@ -44,8 +44,7 @@ impl BasicQuestion {
         if self.finished() {
             "已完成".to_owned()
         } else {
-            "未完成：请按下 DMI 按钮，选择 DMI 单选与下拉，并在密码框输入 DMI。"
-                .to_owned()
+            String::new()
         }
     }
 }
@@ -67,27 +66,27 @@ impl TestQuestion for BasicQuestion {
                 .show(ui);
                 ui.horizontal(|ui| {
                     let update = DMIButton::primary("DMI")
-                        .dmi_name("q21_button_dmi")
+                        .dmi_name("q2.1-button_dmi")
                         .show(ui);
                     if update.clicked {
                         self.dmi_pressed = true;
                     }
                     let _ = DMIButton::primary("IMI")
-                        .dmi_name("q21_button_imi")
+                        .dmi_name("q2.1-button_imi")
                         .show(ui);
                 });
                 ui.horizontal(|ui| {
                     ui.label("密码　");
                     let _ = DMITextInput::new(&mut self.secret)
                         .password(true)
-                        .dmi_name("q21_secret")
+                        .dmi_name("q2.1-secret")
                         .show(ui);
                 });
                 ui.horizontal(|ui| {
                     ui.label("单选　");
                     for option in ["默认", "DMI", "IMI"] {
                         let _ = DMIRadio::in_group(
-                            "q21_choice_radio",
+                            "q2.1-choice_radio",
                             &mut self.choice,
                             option,
                         )
@@ -97,16 +96,16 @@ impl TestQuestion for BasicQuestion {
                 ui.horizontal(|ui| {
                     ui.label("下拉　");
                     let _ = DMISelect::new(
-                        "q21_choice_select",
+                        "q2.1-choice_select",
                         &mut self.choice_select,
                         &self.select_options,
                     )
-                    .dmi_name("q21_choice_select")
+                    .dmi_name("q2.1-choice_select")
                     .show(ui);
                 });
                 let status = self.status_text();
                 DMILabel::body(&status)
-                    .dmi_name("q21_status")
+                    .dmi_name("q2.1-status")
                     .show(ui);
             });
     }

@@ -91,7 +91,7 @@ impl LogSearchQuestion {
             .enumerate()
             .filter(|(_, line)| line.contains("DMI"))
             .filter(|(index, _)| {
-                let name = format!("q23_line_{index:02}");
+                let name = format!("q2.3-line_{index:02}");
                 id_by_name(&name)
                     .and_then(|id| string_override(id, "widget_text"))
                     .as_deref()
@@ -107,7 +107,7 @@ impl LogSearchQuestion {
         if total > 0 && done == total {
             "已完成".to_owned()
         } else {
-            format!("未完成：{done}/{total} 条 DMI 标签已修改。")
+            String::new()
         }
     }
 }
@@ -124,13 +124,13 @@ impl TestQuestion for LogSearchQuestion {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 for (index, line) in self.lines.iter().enumerate() {
-                    let name = format!("q23_line_{index:02}");
+                    let name = format!("q2.3-line_{index:02}");
                     DMILabel::body(line).dmi_name(name.as_str()).show(ui);
                     ui.add_space(3.0);
                 }
                 let status = self.status_text();
                 DMILabel::body(&status)
-                    .dmi_name("q23_status")
+                    .dmi_name("q2.3-status")
                     .show(ui);
             });
     }

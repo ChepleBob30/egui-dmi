@@ -37,7 +37,6 @@ impl eframe::App for TestApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.shell.sync_log();
         self.shell.show_header(ui, self.question.title());
-        self.shell.show_log(ui);
         egui::CentralPanel::default().show(ui, |ui| {
             self.question.show(ui);
         });

@@ -76,7 +76,7 @@ impl CommunityQuestion {
         if total > 0 && done == total {
             "已完成".to_owned()
         } else {
-            format!("未完成：{done}/{total} 条目标评论已点赞。")
+            String::new()
         }
     }
 }
@@ -100,11 +100,11 @@ impl TestQuestion for CommunityQuestion {
                             ui.vertical(|ui| {
                                 ui.set_width(340.0);
                                 DMILabel::body(text)
-                                    .dmi_name(format!("q29_text_{number:02}").as_str())
+                                    .dmi_name(format!("q2.9-text_{number:02}").as_str())
                                     .show(ui);
                                 ui.horizontal(|ui| {
                                     DMILabel::caption(&format!("#{tag}"))
-                                        .dmi_name(format!("q29_tag_{number:02}").as_str())
+                                        .dmi_name(format!("q2.9-tag_{number:02}").as_str())
                                         .show(ui);
                                     let liked = self.liked[index];
                                     let button = if liked {
@@ -113,7 +113,7 @@ impl TestQuestion for CommunityQuestion {
                                         DMIButton::primary("点赞")
                                     };
                                     let update = button
-                                        .dmi_name(format!("q29_like_{number:02}").as_str())
+                                        .dmi_name(format!("q2.9-like_{number:02}").as_str())
                                         .show(ui);
                                     if update.clicked {
                                         self.liked[index] = !liked;
@@ -126,7 +126,7 @@ impl TestQuestion for CommunityQuestion {
                 }
                 let status = self.status_text();
                 DMILabel::body(&status)
-                    .dmi_name("q29_status")
+                    .dmi_name("q2.9-status")
                     .show(ui);
             });
     }

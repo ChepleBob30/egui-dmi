@@ -1,5 +1,5 @@
-//! 测试集共享外壳：上边栏、结束作答按钮、DMI 日志面板与日志文件。
-//! Shared shell: header, end button, DMI log panel and JSONL log file.
+//! 测试集共享外壳：上边栏、结束作答按钮与 JSONL 日志文件。
+//! Shared shell: header, end button and the JSONL log file.
 
 use eframe::egui;
 use egui_dmi::dmi::{DMIConsole, DMILogEntry};
@@ -13,26 +13,20 @@ pub struct TestShell {
     console: DMIConsole,
     /// JSONL 日志文件；创建失败时为 None。 / JSONL log file when available.
     log_file: Option<DMILogFile>,
-    /// 日志文件错误说明。 / Log-file error text.
-    log_file_error: Option<String>,
-    /// 已读取的调用记录，供界面显示。 / Entries already shown in the panel.
-    entries: Vec<DMILogEntry>,
 }
 
 impl TestShell {
     /// 启动控制台并创建日志文件。 / Starts the console and creates the log file.
     pub fn new(context: &egui::Context, log_path: PathBuf) -> Self {
         let console = DMIConsole::spawn(context);
-        let (log_file, log_file_error) = match DMILogFile::create(&log_path) {
-            Ok(file) => (Some(file), None),
-            Err(error) => (None, Some(format!("日志文件创建失败：{error}"))),
+        let log_file = match DMILogFile::create(&log_path) {
+            Ok(file) => Some(file),
+            Err(error) => {
+                eprintln!("日志文件创建失败：{error}");
+                None
+            }
         };
-        Self {
-            console,
-            log_file,
-            log_file_error,
-            entries: Vec::new(),
-        }
+        Self { console, log_file }
     }
 
     /// 绘制上边栏；点击结束作答时关闭窗口。
@@ -53,43 +47,20 @@ impl TestShell {
         });
     }
 
-    /// 绘制底部日志面板。 / Draws the bottom log panel.
-    pub fn show_log(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::bottom("dmi_test_log")
-            .resizable(true)
-            .default_size(140.0)
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(format!("DMI 操作日志（{} 条）", self.entries.len()));
-                    if let Some(error) = &self.log_file_error {
-                        ui.colored_label(egui::Color32::RED, error);
-                    }
-                });
-                egui::ScrollArea::vertical()
-                    .stick_to_bottom(true)
-                    .show(ui, |ui| {
-                        for entry in &self.entries {
-                            ui.monospace(format!("> {}", entry.command));
-                            ui.monospace(format!("< {}", entry.response));
-                        }
-                    });
-            });
-    }
-
-    /// 读取控制台新增记录并追加写入日志文件。
-    /// Reads new console entries and appends them to the log file.
+    /// 读取终端控制台的新记录并追加写入日志文件。
+    /// Reads new terminal entries and appends them to the log file.
     pub fn sync_log(&mut self) {
+        let Some(file) = &mut self.log_file else {
+            return;
+        };
         let snapshot = self.console.log_snapshot();
-        if snapshot.len() <= self.entries.len() {
+        if snapshot.len() <= file.written {
             return;
         }
-        let new_entries = &snapshot[self.entries.len()..];
-        if let Some(file) = &mut self.log_file
-            && let Err(error) = file.append_new(new_entries)
-        {
-            self.log_file_error = Some(format!("日志写入失败：{error}"));
+        let new_entries = &snapshot[file.written..];
+        if let Err(error) = file.append_new(new_entries) {
+            eprintln!("日志写入失败：{error}");
         }
-        self.entries = snapshot;
     }
 
     /// 每帧结束时推进控制台与 State 等待表。

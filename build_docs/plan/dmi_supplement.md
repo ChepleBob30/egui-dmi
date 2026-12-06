@@ -30,6 +30,8 @@
 
 移除Access类型接口。
 
+`list_widgets`适应复杂度机制，simple档仅返回组件与组件id，standard档额外返回组件类型，complex档额外返回父组件。
+
 ## 3.2 新接口添加
 
 `switch_widget_visibility`，State接口，用于切换目标组件的`visible`参数。

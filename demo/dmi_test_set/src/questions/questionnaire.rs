@@ -152,7 +152,7 @@ impl QuestionnaireQuestion {
         if self.finished() {
             "已完成".to_owned()
         } else {
-            "未完成：请选择所有表示满意的选项，并填写开放题。".to_owned()
+            String::new()
         }
     }
 }
@@ -170,10 +170,10 @@ impl TestQuestion for QuestionnaireQuestion {
             .show(ui, |ui| {
                 for (index, item) in ITEMS.iter().enumerate() {
                     DMILabel::body(item.prompt)
-                        .dmi_name(format!("q22_prompt_{:02}", item.number))
+                        .dmi_name(format!("q2.2-prompt_{:02}", item.number))
                         .show(ui);
                     for option in item.options {
-                        let group_name = format!("q22_group_{:02}", item.number);
+                        let group_name = format!("q2.2-group_{:02}", item.number);
                         let _ = DMIRadio::in_group(
                             &group_name,
                             &mut self.answers[index],
@@ -186,12 +186,12 @@ impl TestQuestion for QuestionnaireQuestion {
                 ui.horizontal(|ui| {
                     ui.label("开放题　");
                     let _ = DMITextInput::new(&mut self.comment)
-                        .dmi_name("q22_comment")
+                        .dmi_name("q2.2-comment")
                         .show(ui);
                 });
                 let status = self.status_text();
                 DMILabel::body(&status)
-                    .dmi_name("q22_status")
+                    .dmi_name("q2.2-status")
                     .show(ui);
             });
     }
