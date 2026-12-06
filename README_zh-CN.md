@@ -30,6 +30,12 @@ cargo run -p dmi-matrix
 cargo run -p dmi-gate
 ```
 
+依次运行八题测试集（日志写入 `logs/`）：
+
+```sh
+./tests/test_set.sh
+```
+
 示例程序会同时打开图形窗口与运行时控制台。在启动程序的终端里每行输入一条
 JSON 命令；每条应答打印成一行 JSON，终端没有提示符。
 

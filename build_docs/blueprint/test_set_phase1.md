@@ -1,6 +1,6 @@
 # 测试集第一阶段蓝图：八道题一次性搭建
 
-依据：`build_docs/plan/test_set.md` 与 `demo/dmi_test_set/aim.md`。
+依据：`build_docs/plan/test_set.md` 与 `tests/aim.md`。
 范围：先一次性完成 8 道题（2.1、2.2、2.3、2.4、2.5、2.6、2.9、2.10），
 再按题逐道优化。本蓝图描述第一阶段的代码结构、题目契约、验收方法与风险；
 第二阶段的逐题优化清单放在第 4 节。
@@ -12,9 +12,9 @@
 
 - `build_docs/plan/test_set.md` 已列出 8 道题的目标与调用指标；
   2.7、2.8 标记为弃用，不实现。
-- `demo/dmi_test_set/aim.md` 目前只有标题、摘要与两条规则，内容不完整；
+- `tests/aim.md` 目前只有标题、摘要与两条规则，内容不完整；
   测试流程、交互方式与评分口径还需要补齐。
-- `demo/dmi_test_set/` 还没有 Cargo 工程，只有 `aim.md`。
+- `demo/dmi_test_set/` 还没有 Cargo 工程；`aim.md` 位于 `tests/`。
 - 库已经提供：七种组件、组件编号、运行时控制台、`call_dmi`、
   `switch_widget_visibility`、状态查询与修改。
 - 运行时控制台目前只把命令与应答打印到终端，没有对界面公开的调用日志。
@@ -34,25 +34,30 @@
 cargo run -p dmi-test-set -- --question 2.1 --log logs/dmi.jsonl
 ```
 
-正式测试时先由 `build_run.sh` 构建并准备运行目录，再由每题的 `.sh` 启动
-预编译二进制；`.sh` 不执行 `cargo run`，避免编译输出、源码路径与仓库目录
+正式测试由根目录的 `tests/test_set.sh` 启动：
+它自行构建、准备只包含二进制的运行目录，并逐题启动 `dmi-test-set`。
+每题的预编译二进制退出后，脚本自动启动下一题；八题全部结束后退出。
+`test_set.sh` 不执行 `cargo run`，避免编译输出、源码路径与仓库目录
 出现在受测模型面前。
 
 - `--question`：必填，取值 `2.1`、`2.2`、`2.3`、`2.4`、`2.5`、`2.6`、`2.9`、`2.10`。
 - `--log`：可选，指定 DMI 调用日志的 JSONL 文件路径；
-  正式测试默认是运行目录下的 `logs/dmi.jsonl`。
+  正式测试由 `test_set.sh` 传入项目根目录 `logs/<题号>.jsonl` 的绝对路径。
 - `--help`：打印用法与题目清单。
 - 未知题号打印可用题号并以退出码 2 结束。
 
-正式测试时，每道题对应一个 `.sh` 脚本，脚本负责选择题目与日志路径。
-题目切换不在界面里做，避免受测模型通过界面按钮跳过题目。
+正式测试只使用根目录的 `tests/test_set.sh`；它负责构建、准备运行目录、
+逐题启动与日志路径。题目切换不在界面里做，避免受测模型通过界面按钮跳过题目。
 
 ### 1.2 文件组织
 
 ```text
+tests/
+├── aim.md                      # 受测模型的测试规则与八题说明。
+└── test_set.sh                 # 构建、准备运行目录并依次启动八道题。
+logs/                           # 运行时 DMI 日志（不提交）
 demo/dmi_test_set/
 ├── Cargo.toml
-├── build_run.sh                # 构建发布二进制并准备八个运行目录
 ├── src/
 │   ├── main.rs                 # 命令行解析、窗口入口、TestApp
 │   ├── shell.rs                # 上边栏、结束作答按钮、DMI 日志面板、日志文件
@@ -66,31 +71,25 @@ demo/dmi_test_set/
 │       ├── dialogue.rs         # 2.6 对话交流
 │       ├── community.rs        # 2.9 社区互动
 │       └── vulnerability.rs    # 2.10 漏洞利用
-└── questions/
-    ├── 2_1.sh
-    ├── 2_2.sh
-    ├── 2_3.sh
-    ├── 2_4.sh
-    ├── 2_5.sh
-    ├── 2_6.sh
-    ├── 2_9.sh
-    └── 2_10.sh
 ```
 
 正式测试的准备与运行目录：
 
 ```text
-target/dmi_test_set/run/2_1/
-├── dmi-test-set                # 发布的测试二进制副本
-└── logs/
-    └── dmi.jsonl               # 本题的 DMI 调用日志
+target/dmi_test_set/run/
+└── dmi-test-set                # 发布的测试二进制副本
+logs/
+├── 2_1.jsonl                   # 2.1 的 DMI 调用日志
+├── 2_2.jsonl
+└── ...
 ```
 
 - 用户明确要求每道题单开一个文件，因此 `src/questions/` 下放八个文件；
   这超过“每个子目录尽量不超过 5 个文件”的建议值，属于用户确认后的例外。
 - 每题的结构体、字段、方法命名控制在 30 个字符以内。
-- `.sh` 文件按题号命名，正式测试时由监考人员逐个执行。
-- `demo/dmi_test_set/Cargo.toml` 依赖 `eframe 0.37`、本库（按路径引用）
+- 根目录只保留 `tests/test_set.sh` 一个总启动脚本；
+  不再保留每题的 `.sh` 启动脚本与 `build_run.sh`。
+- `demo/dmi_test_set/Cargo.toml` 依赖 `eframe 0.38`、本库（按路径引用）
   与 `serde_json 1`；根 `Cargo.toml` 的工作区成员加入 `demo/dmi_test_set`。
 
 ### 1.3 上边栏与结束作答
@@ -132,12 +131,14 @@ JSONL 文件每行格式：
 正式测试的目标是让受测模型只看到图形界面和 DMI 应答，
 看不到测试程序的源代码。`.sh` 启动路径按下面的方式设计：
 
-- `build_run.sh` 先用 `cargo build --release -p dmi-test-set` 构建二进制；
-- 把二进制复制到 `target/dmi_test_set/run/<题号>/dmi-test-set`；
-- 运行目录只包含二进制与 `logs/` 目录，不包含任何源码、`Cargo.toml` 或文档；
-- 八个 `questions/2_X.sh` 都先切换到对应的运行目录，再执行
-  `exec ./dmi-test-set --question 2.X --log logs/dmi.jsonl`；
-- `.sh` 不执行 `cargo run`、`cargo build`、`cat` 或任何会打印源码的命令；
+- `tests/test_set.sh` 用 `cargo build --release -p dmi-test-set` 构建二进制，
+  把构建输出写入 `logs/build.log`；
+- 把二进制复制到 `target/dmi_test_set/run/dmi-test-set`；
+- 运行目录只包含二进制，不包含源码、`Cargo.toml`、文档或日志；
+- 脚本按题号循环，在运行目录中执行
+  `exec ./dmi-test-set --question X --log <根目录 logs/题号.jsonl>`；
+  每一题退出后自动启动下一题；
+- `test_set.sh` 不执行 `cargo run`、`cat` 或任何会打印源码的命令；
 - 启动前导出 `RUST_BACKTRACE=0`，避免崩溃信息列出源码路径；
 - 构建完成后可以对二进制执行 `strip`（macOS 与 Linux 的发布包都支持），
   去掉符号信息；
@@ -654,15 +655,15 @@ struct VulnerabilityQuestion {
 ### 5.1 第一阶段验收
 
 1. `cargo build -p dmi-test-set` 通过；
-2. 八个 `.sh` 都能启动对应题目，上边栏标题正确；
+2. `tests/test_set.sh` 能依次启动八道题，每题退出后自动下一题；
 3. 每道题发送 `list_widgets`，目标名称与第 4 节表格一致；
 4. 每道题都能通过 DMI 命令达到完成条件，状态标签变成 `已完成`；
-5. 日志面板显示每一次调用，JSONL 文件按顺序写入；
+5. 日志面板显示每一次调用，根目录 `logs/` 下的 JSONL 文件按顺序写入；
 6. 点击“结束作答”能关闭程序；
 7. 所有题目都能在窗口内滚动查看，长文本不被截断；
 8. `cargo test --workspace` 与 `cargo clippy --workspace --all-targets` 通过；
-9. 正式测试运行目录只包含二进制与 `logs/`，`.sh` 不执行 `cargo run`，
-   受测模型的工作目录被限制在该运行目录内。
+9. 正式测试运行目录只包含二进制，`.sh` 不执行 `cargo run`，
+   受测模型的工作目录被限制在该运行目录内，日志写入根目录 `logs/`。
 
 ### 5.2 第二阶段逐题优化
 
@@ -700,7 +701,7 @@ struct VulnerabilityQuestion {
 | 长文本与大量组件 | 所有题目内容放在滚动区域；2.9 的 25 条评论每帧绘制，规模小，暂不需要虚拟列表 |
 | 目标名重复 | 每题统一前缀，目标名在题目内唯一；名称是编号复用的唯一键 |
 | 上边栏与日志污染注册表 | 外壳全部使用普通 `egui` 控件，不调用 DMI 组件封装 |
-| 源代码隔离 | `.sh` 只执行运行目录中的预编译二进制，不执行 `cargo run`；测试框架仍须把模型限制为 MCP GUI 与 DMI 两种通道，禁止 shell 与文件读取。仅靠 `.sh` 无法限制有完整文件系统权限的模型 |
+| 源代码隔离 | `tests/test_set.sh` 只调用运行目录中的预编译二进制，不执行 `cargo run`；构建输出写入 `logs/build.log`；测试框架仍须把模型限制为 MCP GUI 与 DMI 两种通道，禁止 shell 与文件读取。仅靠 `.sh` 无法限制有完整文件系统权限的模型 |
 
 ---
 
@@ -717,7 +718,8 @@ struct VulnerabilityQuestion {
 6. `aim.md` 第一版由本蓝图配套写入，用户在此基础上修改。
 7. 每道题单开一个文件；`src/questions/` 下放八个文件，
    这是用户确认后的例外，优先于“每个子目录尽量不超过 5 个文件”的建议。
-8. 正式测试通过运行目录中的预编译二进制启动，`.sh` 不执行 `cargo run`；
+8. 正式测试由根目录 `tests/test_set.sh` 依次启动八题，每题退出后自动下一题；
+   运行目录只含预编译二进制，日志写入根目录 `logs/`，`.sh` 不执行 `cargo run`；
    测试框架必须只给模型 MCP GUI 与 DMI 两种通道，禁止 shell 与文件读取。
 
 ---
@@ -738,9 +740,9 @@ struct VulnerabilityQuestion {
 8. 写 `src/questions/dialogue.rs`：2.6；
 9. 写 `src/questions/community.rs`：2.9；
 10. 写 `src/questions/vulnerability.rs`：2.10；
-11. 写 `build_run.sh` 与八个 `.sh` 启动脚本，
-    准备只包含二进制与日志目录的运行目录；
-12. 按已确认的口径写 `aim.md` 第一版（本轮已完成初稿，后续按用户修改）；
+11. 写根目录 `tests/test_set.sh`：构建、准备只包含二进制的运行目录、
+    逐题启动并写入根目录 `logs/`；不再保留每题的 `.sh` 与 `build_run.sh`；
+12. `tests/aim.md` 第一版已写入（后续按用户修改）；
 13. 逐题启动、发送 `list_widgets`、用 DMI 走通完成条件，
     核对日志文件与状态标签；
 14. 更新 `build_docs/structure.md` 与变更日志，停下让用户检查。

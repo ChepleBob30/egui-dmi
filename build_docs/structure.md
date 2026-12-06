@@ -11,9 +11,13 @@
 ```text
 egui-dmi/
 ├── Cargo.toml                     # 包清单：库名为 egui_dmi，Rust 版本 2024，
-│                                  #   工作区包含 demo 示例，依赖 egui 0.37 与 serde_json。
+│                                  #   工作区包含 demo 示例，依赖 egui 0.38 与 serde_json。
 ├── README.md                      # 英文项目说明：定位、结构、启动方式、接口摘要与文档索引。
 ├── README_zh-CN.md                # 中文项目说明，内容与英文版对应。
+├── tests/
+│   ├── aim.md                     # 受测模型的测试规则、交互方式、八题目标与调用预算。
+│   └── test_set.sh                # 构建、准备运行目录并依次启动八道题。
+├── logs/                          # 运行时 DMI 日志（运行时生成，不提交）。
 ├── src/
 │   ├── lib.rs                     # 项目简介，以及各顶层模块的挂载位置。
 │   ├── ui.rs                      # 界面层的总入口：
@@ -92,7 +96,7 @@ egui-dmi/
 ├── demo/
 │   ├── dmi_gallery/               # 组件画廊示例程序（Cargo 工作区成员，
 │                                  #   运行命令：cargo run -p dmi-gallery）。
-│   │   ├── Cargo.toml             # 示例程序依赖：eframe 0.37 和本库（按路径引用）。
+│   │   ├── Cargo.toml             # 示例程序依赖：eframe 0.38 和本库（按路径引用）。
 │   │   └── src/main.rs            # GalleryApp：七种组件的完整演示；编号注册表的实时面板；
 │   │                              #   交互日志；深色与浅色外观切换；DMI 调用测试台
 │   │                              #   （三个下拉框选择接口、请求类型、详细等级，
@@ -101,7 +105,7 @@ egui-dmi/
 │   │                              #   启动并接入运行时控制台（spawn 与每帧结束时 pump）。
 │   ├── dmi_matrix/                # 矩阵测试 demo（Cargo 工作区成员，
 │                                  #   运行命令：cargo run -p dmi-matrix）。
-│   │   ├── Cargo.toml             # 依赖与画廊一致：eframe 0.37 和本库（按路径引用）。
+│   │   ├── Cargo.toml             # 依赖与画廊一致：eframe 0.38 和本库（按路径引用）。
 │   │   ├── src/main.rs            # MatrixApp：不带说明文字的纯组件陈列，
 │   │   │                          #   覆盖单选组、子项编号、分组下拉的组头与孙项编号，
 │   │   │                          #   外加效果观察点标签与一个可丢弃的探测按钮；
@@ -113,15 +117,13 @@ egui-dmi/
 │   │                              #   （运行：python3 demo/dmi_matrix/drive.py）。
 │   ├── dmi_gate/                  # 门禁示例程序（Cargo 工作区成员，
 │   │                              #   运行命令：cargo run -p dmi-gate）。
-│   │   ├── Cargo.toml             # 依赖与矩阵一致：eframe 0.37 和本库（按路径引用）。
+│   │   ├── Cargo.toml             # 依赖与矩阵一致：eframe 0.38 和本库（按路径引用）。
 │   │   └── src/main.rs            # GateApp：普通按钮、可切换可见性的按钮、禁用按钮、
 │   │                              #   独立编号下拉菜单与布局隐藏按钮；
 │   │                              #   演示隐藏、禁用、收起菜单与 switch_widget_visibility。
 │   └── dmi_test_set/              # 测试集（Cargo 工作区成员，
 │                                  #   运行：cargo run -p dmi-test-set -- --question 2.1）。
-│       ├── Cargo.toml             # 依赖 eframe 0.37、本库与 serde_json。
-│       ├── build_run.sh           # 构建发布二进制并准备八个运行目录。
-│       ├── aim.md                 # 受测模型的测试规则、交互方式、八题目标与调用预算。
+│       ├── Cargo.toml             # 依赖 eframe 0.38、本库与 serde_json。
 │       ├── src/
 │       │   ├── main.rs            # 命令行解析、TestApp、窗口入口。
 │       │   ├── shell.rs           # 上边栏、结束作答按钮、DMI 日志面板与 JSONL 日志文件。
@@ -135,15 +137,6 @@ egui-dmi/
 │       │       ├── dialogue.rs         # 2.6 对话交流。
 │       │       ├── community.rs        # 2.9 社区互动。
 │       │       └── vulnerability.rs    # 2.10 漏洞利用。
-│       └── questions/
-│           ├── 2_1.sh               # 在正式运行目录中启动 2.1。
-│           ├── 2_2.sh               # 2.2 启动脚本。
-│           ├── 2_3.sh               # 2.3 启动脚本。
-│           ├── 2_4.sh               # 2.4 启动脚本。
-│           ├── 2_5.sh               # 2.5 启动脚本。
-│           ├── 2_6.sh               # 2.6 启动脚本。
-│           ├── 2_9.sh               # 2.9 启动脚本。
-│           └── 2_10.sh              # 2.10 启动脚本。
 ├── docs/
 │   ├── design-system.md           # 设计参数与组件外观规范的说明文档。
 │   └── id-system.md               # 组件编号分配机制的说明文档（编号规则、复用逻辑、边界情况）。
@@ -159,12 +152,17 @@ egui-dmi/
 
 ## 变更记录说明
 
+- 2026-12-06：测试集启动结构收拢：`tests/test_set.sh` 自行构建、准备运行目录、
+  逐题启动并写入根目录 `logs/`；删除 `demo/dmi_test_set/questions/` 与
+  `demo/dmi_test_set/build_run.sh`，`aim.md` 位于 `tests/`。
+- 2026-12-06：新增根目录 `tests/test_set.sh`：依次启动八道题，
+  每题退出后自动下一题；运行目录只含二进制，日志写入根目录 `logs/`。
 - 2026-12-06：升级 egui 与 eframe 到 0.38；删除 egui 0.38 已移除的
   `visuals.code_bg_color` 字段赋值，编译、测试、矩阵与八题冒烟全部通过。
 - 2026-12-06：测试集第一阶段完成：新增 `demo/dmi_test_set` 工程、共享外壳、
   八个题目文件、运行目录与八个启动脚本；控制台增加 `DMILogEntry` 与
   `log_snapshot`；八道题均可通过 DMI 命令达到完成状态。
-- 2026-12-05：新增测试集第一阶段蓝图与 `demo/dmi_test_set/aim.md` 第一版：
+- 2026-12-05：新增测试集第一阶段蓝图与 `tests/aim.md` 第一版：
   确定八个题目、共享外壳、DMI 日志设施、每题单文件与正式测试的源码隔离方案。
 - 2026-12-05：文档同步：重写 `build_docs/interface.md`，
   更新 `docs/design-system.md` 与 `docs/id-system.md`，

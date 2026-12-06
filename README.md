@@ -31,6 +31,12 @@ cargo run -p dmi-matrix
 cargo run -p dmi-gate
 ```
 
+Run the eight-question test set sequentially (logs go to `logs/`):
+
+```sh
+./tests/test_set.sh
+```
+
 The demos start a graphical window and a runtime console. Type one JSON
 command per line in the terminal that started the program. Every response is
 printed as one JSON line; the terminal has no prompt.
