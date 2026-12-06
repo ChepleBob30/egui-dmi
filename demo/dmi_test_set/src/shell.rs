@@ -3,6 +3,7 @@
 
 use eframe::egui;
 use egui_dmi::dmi::{DMIConsole, DMILogEntry};
+use egui_dmi::ui::DMIButton;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
@@ -55,7 +56,10 @@ impl TestShell {
                     ui.with_layout(
                         egui::Layout::right_to_left(egui::Align::Center),
                         |ui| {
-                            if ui.button("结束作答").clicked() {
+                            let update = DMIButton::new("结束作答")
+                                .dmi_name("end_answer")
+                                .show(ui);
+                            if update.clicked {
                                 self.finish(ui.ctx());
                             }
                         },

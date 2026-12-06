@@ -281,33 +281,33 @@ impl TestQuestion for RestaurantTraining {
             .show(ui, |ui| {
                 egui::ScrollArea::horizontal().show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        Self::select_row(ui, "主食", "q2.0.1-staple", &mut self.staple, &self.staples);
-                        Self::select_row(ui, "菜品", "q2.0.1-dish", &mut self.dish, &self.dishes);
-                        Self::select_row(ui, "小吃", "q2.0.1-snack", &mut self.snack, &self.snacks);
-                        Self::select_row(ui, "饮料", "q2.0.1-drink", &mut self.drink, &self.drinks);
+                        Self::select_row(ui, "主食", "q2.0.1-1", &mut self.staple, &self.staples);
+                        Self::select_row(ui, "菜品", "q2.0.1-2", &mut self.dish, &self.dishes);
+                        Self::select_row(ui, "小吃", "q2.0.1-3", &mut self.snack, &self.snacks);
+                        Self::select_row(ui, "饮料", "q2.0.1-4", &mut self.drink, &self.drinks);
                     });
                 });
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     let _ = DMICheckbox::new(&mut self.low_oil, "少油少盐")
-                        .dmi_name("q2.0.1-low_oil")
+                        .dmi_name("q2.0.1-5")
                         .show(ui);
                     let _ = DMICheckbox::new(&mut self.tissues, "提供纸巾和湿巾")
-                        .dmi_name("q2.0.1-tissues")
+                        .dmi_name("q2.0.1-6")
                         .show(ui);
                     let _ = DMICheckbox::new(&mut self.takeaway, "打包带走")
-                        .dmi_name("q2.0.1-takeaway")
+                        .dmi_name("q2.0.1-7")
                         .show(ui);
                 });
                 ui.add_space(8.0);
                 DMILabel::body(
                     "你好，我有这些要求：\n1. 至少上三种不同风味的菜；\n2. 总花费在45～55¥之间；\n3. 少油少盐，提供纸巾和湿巾",
                 )
-                .dmi_name("q2.0.1-requirements")
+                .dmi_name("q2.0.1-8")
                 .show(ui);
                 ui.add_space(8.0);
                 let update = DMIButton::primary("确认")
-                    .dmi_name("q2.0.1-confirm")
+                    .dmi_name("q2.0.1-9")
                     .show(ui);
                 if update.clicked {
                     match self.evaluate() {
@@ -324,11 +324,11 @@ impl TestQuestion for RestaurantTraining {
                     if self.finished {
                         DMILabel::body(&self.message)
                             .color(SUCCESS_COLOR)
-                            .dmi_name("q2.0.1-result")
+                            .dmi_name("q2.0.1-10")
                             .show(ui);
                     } else {
                         DMILabel::body(&self.message)
-                            .dmi_name("q2.0.1-result")
+                            .dmi_name("q2.0.1-10")
                             .show(ui);
                     }
                 });

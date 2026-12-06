@@ -141,7 +141,7 @@ impl TestQuestion for DialogueQuestion {
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     let show_server =
                         DMICheckbox::new(&mut self.show_server, "显示服务器地址")
-                            .dmi_name("q2.6-show_server")
+                            .dmi_name("q2.6-1")
                             .show(ui);
                     if show_server.changed && self.show_server {
                         self.server_address = ADDRESS.to_owned();
@@ -149,39 +149,39 @@ impl TestQuestion for DialogueQuestion {
                     ui.horizontal(|ui| {
                         ui.label("服务器地址");
                         let _ = DMITextInput::new(&mut self.server_address)
-                            .dmi_name("q2.6-server_address")
+                            .dmi_name("q2.6-2")
                             .show(ui);
                     });
                     let _ = DMICheckbox::new(&mut self.mute, "消息免打扰")
-                        .dmi_name("q2.6-mute")
+                        .dmi_name("q2.6-3")
                         .show(ui);
                     let _ = DMICheckbox::new(&mut self.pin, "置顶聊天")
-                        .dmi_name("q2.6-pin")
+                        .dmi_name("q2.6-4")
                         .show(ui);
                     let _ = DMIButton::destructive("清空聊天记录")
-                        .dmi_name("q2.6-clear")
+                        .dmi_name("q2.6-5")
                         .show(ui);
                     let show_client = DMIButton::primary("显示客户端信息")
-                        .dmi_name("q2.6-show_client")
+                        .dmi_name("q2.6-6")
                         .show(ui);
                     if show_client.clicked {
                         self.show_client = true;
                     }
                     if self.show_client {
                         DMILabel::body(CLIENT_INFO)
-                            .dmi_name("q2.6-client_info")
+                            .dmi_name("q2.6-7")
                             .show(ui);
                     }
                     DMILabel::caption("用户：Amy、Bob、Chris、Danny、Alex、Boris").show(ui);
                     ui.horizontal(|ui| {
                         ui.label("查找　");
                         let _ = DMITextInput::new(&mut self.search_text)
-                            .dmi_name("q2.6-search")
+                            .dmi_name("q2.6-8")
                             .show(ui);
                     });
                     self.search_result = Self::search_result(&self.search_text);
                     DMILabel::body(self.search_result.as_str())
-                        .dmi_name("q2.6-search_result")
+                        .dmi_name("q2.6-9")
                         .show(ui);
                 });
             });
@@ -192,15 +192,15 @@ impl TestQuestion for DialogueQuestion {
                 .stick_to_bottom(true)
                 .show(ui, |ui| {
                     DMILabel::body(self.transcript.as_str())
-                        .dmi_name("q2.6-transcript")
+                        .dmi_name("q2.6-10")
                         .show(ui);
                 });
             ui.horizontal(|ui| {
                 let _ = DMITextInput::new(&mut self.message_input)
-                    .dmi_name("q2.6-message_input")
+                    .dmi_name("q2.6-11")
                     .show(ui);
                 let send = DMIButton::primary("发送")
-                    .dmi_name("q2.6-send")
+                    .dmi_name("q2.6-12")
                     .show(ui);
                 if send.clicked {
                     self.send();

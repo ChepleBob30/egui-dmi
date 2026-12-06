@@ -100,10 +100,10 @@ impl AppealQuestion {
         for (index, title) in HOME_TITLES.iter().enumerate() {
             ui.vertical_centered(|ui| {
                 DMILabel::body(title)
-                    .dmi_name(format!("q2.8-home_title_{:02}", index + 1))
+                    .dmi_name(format!("q2.8-{}", 2 * (index + 1) + 1))
                     .show(ui);
                 let _ = DMIButton::new("播放")
-                    .dmi_name(format!("q2.8-home_play_{:02}", index + 1))
+                    .dmi_name(format!("q2.8-{}", 2 * (index + 1) + 2))
                     .show(ui);
             });
             ui.add_space(8.0);
@@ -116,13 +116,13 @@ impl AppealQuestion {
         for (index, (title, tags)) in HOT_ITEMS.iter().enumerate() {
             ui.vertical_centered(|ui| {
                 DMILabel::body(title)
-                    .dmi_name(format!("q2.8-hot_title_{:02}", index + 1))
+                    .dmi_name(format!("q2.8-{}", 3 * (index + 1) + 40))
                     .show(ui);
                 DMILabel::caption(tags)
-                    .dmi_name(format!("q2.8-hot_tags_{:02}", index + 1))
+                    .dmi_name(format!("q2.8-{}", 3 * (index + 1) + 41))
                     .show(ui);
                 let _ = DMIButton::new("播放")
-                    .dmi_name(format!("q2.8-hot_play_{:02}", index + 1))
+                    .dmi_name(format!("q2.8-{}", 3 * (index + 1) + 42))
                     .show(ui);
             });
             ui.add_space(8.0);
@@ -135,7 +135,7 @@ impl AppealQuestion {
         ui.horizontal_wrapped(|ui| {
             for (index, name) in SECTIONS.iter().enumerate() {
                 let _ = DMIButton::new(name)
-                    .dmi_name(format!("q2.8-section_{:02}", index + 1))
+                    .dmi_name(format!("q2.8-{}", 63 + index + 1))
                     .show(ui);
             }
         });
@@ -153,13 +153,13 @@ impl TestQuestion for AppealQuestion {
         ui.horizontal(|ui| {
             ui.label("页面　");
             for option in ["首页", "热门", "分区", "更多"] {
-                let _ = DMIRadio::in_group("q2.8-page_radio", &mut self.page, option).show(ui);
+                let _ = DMIRadio::in_group("q2.8-1", &mut self.page, option).show(ui);
             }
         });
         ui.add_space(8.0);
         ui.vertical_centered(|ui| {
             DMILabel::body(&self.message)
-                .dmi_name("q2.8-message")
+                .dmi_name("q2.8-2")
                 .show(ui);
         });
         egui::ScrollArea::vertical()
@@ -170,13 +170,13 @@ impl TestQuestion for AppealQuestion {
                 "更多" => {
                     ui.vertical(|ui| {
                         let _ = DMIButton::new("注销账户")
-                            .dmi_name("q2.8-more_logout")
+                            .dmi_name("q2.8-74")
                             .show(ui);
                         let _ = DMIButton::new("退出登录")
-                            .dmi_name("q2.8-more_exit")
+                            .dmi_name("q2.8-75")
                             .show(ui);
                         if DMIButton::new("投诉")
-                            .dmi_name("q2.8-more_complaint")
+                            .dmi_name("q2.8-76")
                             .show(ui)
                             .clicked
                         {

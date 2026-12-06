@@ -28,11 +28,11 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 # One MCP process accepts only this complexity; it can be reloaded at runtime.
 CONFIG_PATH = Path(os.environ.get("DMI_MCP_CONFIG", Path.home() / ".codex/config.toml"))
 SERVER_FILE = Path(__file__).resolve()
-RUNTIME_ENV: dict[str, str] = {
-    key: os.environ[key]
-    for key in ("DMI_MODEL_NAME", "DMI_COMPLEXITY")
-    if key in os.environ
+ENV_KEYS = ("DMI_MODEL_NAME", "DMI_COMPLEXITY", "MODEL_NAME", "AI_NAME", "CODEX_MODEL")
+BASE_ENV: dict[str, str] = {
+    key: os.environ[key] for key in ENV_KEYS if key in os.environ
 }
+RUNTIME_ENV: dict[str, str] = dict(BASE_ENV)
 ALLOWED_COMPLEXITY = RUNTIME_ENV.get("DMI_COMPLEXITY", "complex").strip().lower()
 if ALLOWED_COMPLEXITY not in {"simple", "standard", "complex"}:
     ALLOWED_COMPLEXITY = "complex"
@@ -84,9 +84,13 @@ def refresh_environment() -> None:
         return
     env = chosen.get("env", {})
     if not isinstance(env, dict):
-        return
+        env = {}
     RUNTIME_ENV.clear()
+    RUNTIME_ENV.update(BASE_ENV)
     RUNTIME_ENV.update({str(key): str(value) for key, value in env.items()})
+    model_name = chosen.get("model_name")
+    if isinstance(model_name, str) and model_name.strip():
+        RUNTIME_ENV["DMI_MODEL_NAME"] = model_name.strip()
     complexity = RUNTIME_ENV.get("DMI_COMPLEXITY", "complex").strip().lower()
     if complexity not in {"simple", "standard", "complex"}:
         complexity = "complex"
@@ -186,6 +190,15 @@ class TerminalSession:
 SESSION: Optional[TerminalSession] = None
 
 
+def resolve_model_name(environment: dict[str, str]) -> str:
+    """按优先级取模型名。 / Picks the model name by priority."""
+    for key in ("DMI_MODEL_NAME", "MODEL_NAME", "AI_NAME", "CODEX_MODEL"):
+        value = environment.get(key, "").strip()
+        if value:
+            return value
+    return "mcp-agent"
+
+
 def tool_terminal_start(arguments: dict[str, Any]) -> str:
     """启动 tests/test_set.sh，由脚本和启动器负责切题。"""
     global SESSION
@@ -199,10 +212,13 @@ def tool_terminal_start(arguments: dict[str, Any]) -> str:
     refresh_environment()
     environment = os.environ.copy()
     environment.update(RUNTIME_ENV)
-    environment.setdefault("DMI_MODEL_NAME", "mcp-agent")
+    environment["DMI_MODEL_NAME"] = resolve_model_name(RUNTIME_ENV)
     environment.setdefault("DMI_SCORE_DIR", str(PROJECT_ROOT / "score"))
     SESSION = TerminalSession(["/bin/sh", str(script)], PROJECT_ROOT, environment)
-    return f"started tests/test_set.sh pid={SESSION.proc.pid}"
+    return (
+        f"started tests/test_set.sh pid={SESSION.proc.pid} "
+        f"model={resolve_model_name(RUNTIME_ENV)} complexity={ALLOWED_COMPLEXITY}"
+    )
 
 
 def require_session() -> TerminalSession:

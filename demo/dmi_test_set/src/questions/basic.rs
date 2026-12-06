@@ -50,27 +50,27 @@ impl TestQuestion for BasicQuestion {
                 .show(ui);
                 ui.horizontal(|ui| {
                     let update = DMIButton::primary("DMI")
-                        .dmi_name("q2.1-button_dmi")
+                        .dmi_name("q2.1-1")
                         .show(ui);
                     if update.clicked {
                         self.dmi_pressed = true;
                     }
                     let _ = DMIButton::primary("IMI")
-                        .dmi_name("q2.1-button_imi")
+                        .dmi_name("q2.1-2")
                         .show(ui);
                 });
                 ui.horizontal(|ui| {
                     ui.label("密码　");
                     let _ = DMITextInput::new(&mut self.secret)
                         .password(true)
-                        .dmi_name("q2.1-secret")
+                        .dmi_name("q2.1-3")
                         .show(ui);
                 });
                 ui.horizontal(|ui| {
                     ui.label("单选　");
                     for option in ["默认", "DMI", "IMI"] {
                         let _ = DMIRadio::in_group(
-                            "q2.1-choice_radio",
+                            "q2.1-4",
                             &mut self.choice,
                             option,
                         )
@@ -80,11 +80,11 @@ impl TestQuestion for BasicQuestion {
                 ui.horizontal(|ui| {
                     ui.label("下拉　");
                     let _ = DMISelect::new(
-                        "q2.1-choice_select",
+                        "q2.1-5",
                         &mut self.choice_select,
                         &self.select_options,
                     )
-                    .dmi_name("q2.1-choice_select")
+                    .dmi_name("q2.1-5")
                     .show(ui);
                 });
             });

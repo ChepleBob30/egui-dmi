@@ -42,6 +42,15 @@ MCP 服务会在每次 `tools/list`、`terminal_start` 与 `dmi_command` 前
 注意：进程启动后，操作系统层面的环境变量不会再变化；
 热更新读取的是 Codex 配置文件里的 `env`。
 
+模型名按以下优先级解析：
+
+1. 配置条目顶层的 `model_name`；
+2. 配置 `env` 里的 `DMI_MODEL_NAME`；
+3. 进程启动时的 `DMI_MODEL_NAME`、`MODEL_NAME`、`AI_NAME` 或 `CODEX_MODEL`；
+4. 默认 `mcp-agent`。
+
+配置里的值会覆盖启动时的环境变量，但不会把启动时的值丢掉。
+
 也可以用命令行添加：
 
 ```sh
@@ -73,8 +82,9 @@ codex mcp add dmi_terminal --env DMI_MODEL_NAME=deepseek-v4.1-flash-1017 --env D
 {"command": {"request_type": "OBSERVATION", "interface": "list_widgets", "target_id": 0, "complexity": "complex"}}
 ```
 
-4. 训练题完成后自动切换到下一题；计分题完成后由监考人员点击
-   窗口右上角的“结束作答”，脚本再启动下一题。
+4. 训练题完成后自动切换到下一题；计分题完成后，用 `dmi_command`
+   对名称为 `end_answer` 的按钮发送 `clicked: true`，脚本再启动下一题。
+   这次结束调用不计入调用次数与统计数据。
 5. 当题目切换后，重新调用 `list_widgets` 获取新题目的组件。
 6. 十二道题全部结束后，成绩单写入 `score/`。
 7. 调用 `terminal_stop` 结束会话。

@@ -82,18 +82,18 @@ impl TestQuestion for GuessTraining {
         ui.vertical(|ui| {
             let _ = DMISlider::new(&mut self.x, -10..=10)
                 .label("X")
-                .dmi_name("q2.0.2-x")
+                .dmi_name("q2.0.2-1")
                 .show(ui);
             let _ = DMISlider::new(&mut self.y, -10..=10)
                 .label("Y")
-                .dmi_name("q2.0.2-y")
+                .dmi_name("q2.0.2-2")
                 .show(ui);
             let _ = DMISlider::new(&mut self.z, -10..=10)
                 .label("Z")
-                .dmi_name("q2.0.2-z")
+                .dmi_name("q2.0.2-3")
                 .show(ui);
             let update = DMIButton::primary("确认")
-                .dmi_name("q2.0.2-confirm")
+                .dmi_name("q2.0.2-4")
                 .show(ui);
             if update.clicked {
                 if self.x == self.target_x
@@ -109,11 +109,11 @@ impl TestQuestion for GuessTraining {
             if self.finished {
                 DMILabel::body(&self.message)
                     .color(SUCCESS_COLOR)
-                    .dmi_name("q2.0.2-result")
+                    .dmi_name("q2.0.2-5")
                     .show(ui);
             } else {
                 DMILabel::body(&self.message)
-                    .dmi_name("q2.0.2-result")
+                    .dmi_name("q2.0.2-5")
                     .show(ui);
             }
         });

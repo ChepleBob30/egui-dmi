@@ -93,13 +93,13 @@ pub struct ShellConfig {
 
 计划文档规定组件名称格式为 `q{题目编号}-{组件id}`。
 题目编号沿用计划文档的写法，例如 `2.1`、`2.10`、`2.0.1`；
-组件编号沿用现有语义化名称，例如：
+组件编号只保留数字，不携带语义名称，例如：
 
 ```text
-q2.1-button_dmi
-q2.6-search_result
-q2.10-verifier
-q2.0.2-x
+q2.1-1
+q2.6-9
+q2.10-7
+q2.0.2-1
 ```
 
 约定：
@@ -107,12 +107,9 @@ q2.0.2-x
 - 名称是组件在 `list_widgets` 与 `check_widget_status` 中显示的
   `widget_name`，不是 `target_id`；
 - `target_id` 仍然是 `list_widgets` 返回的数字编号；
-- 名称长度不超过三十个字符；
-- 单选组、复选框组等由组件库自动生成子名称时，
-  子名称必须以组名为前缀，例如 `q2.8-page_radio_首页`；
-- 旧名称在本阶段全部替换，不保留别名。
-
-全部旧名称与新名称的对照见第 12 节。
+- 组件编号由各题固定分配，具体规则见第 12 节；
+- 单选组、下拉组等自动生成的子名称仍以组名为前缀；
+- 旧语义名称全部替换，不保留别名。
 
 ### 1.4 布局约定
 
@@ -606,120 +603,29 @@ struct AppealQuestion {
 
 ---
 
-## 12. 命名迁移总表
+## 12. 组件编号规则
 
-以下为全部旧名称与新名称的对照。
-未列出的动态名称按同一规则替换前缀与分隔符。
+所有题目组件使用 `q{题目编号}-{编号}`，右侧只保留数字。
 
-### 12.1 2.1 基础操作
-
-| 旧名称 | 新名称 |
+| 题目 | 编号规则 |
 | --- | --- |
-| `q21_button_dmi` | `q2.1-button_dmi` |
-| `q21_button_imi` | `q2.1-button_imi` |
-| `q21_secret` | `q2.1-secret` |
-| `q21_choice_radio` | `q2.1-choice_radio` |
-| `q21_choice_select` | `q2.1-choice_select` |
-| `q21_status` | `q2.1-status` |
+| 2.0.1 | 主食 1、菜品 2、小吃 3、饮料 4、少油 5、纸巾 6、打包 7、要求 8、确认 9、结果 10 |
+| 2.0.2 | X 1、Y 2、Z 3、确认 4、结果 5 |
+| 2.1 | DMI 按钮 1、IMI 按钮 2、密码 3、单选组 4、下拉 5 |
+| 2.2 | 第 n 题题干为 `2n-1`，单选组为 `2n`；开放题 21 |
+| 2.3 | 日志行按渲染顺序从 1 开始编号 |
+| 2.4 | 登录名 1、登录密码 2、登录按钮 3、注册链接 4、注册名 5、注册密码 6、邮箱 7、注册按钮 8、返回 9、消息 10 |
+| 2.5 | 用户名 1、密码 2、通知 3、画质 4、外观 5、模式 6、预设 7、速度 8、音量 9 |
+| 2.6 | 显示地址 1、地址框 2、免打扰 3、置顶 4、清空 5、显示客户端 6、客户端信息 7、查找 8、查找结果 9、对话 10、输入框 11、发送 12 |
+| 2.7 | 文件组 1、保存 2、消息 3；README 行从 4 开始；main.rs 行从 21 开始 |
+| 2.8 | 页面组 1、消息 2；首页标题 `2i+1`、播放 `2i+2`；热门从 43 到 63；分区 64 到 73；更多 74 到 76 |
+| 2.9 | 第 n 条评论：正文 `3n-2`、标签 `3n-1`、点赞 `3n` |
+| 2.10 | 标题 1、账户 2、密码 3、登录 4、消息 5、会员 6、验证者 7、等级 8 |
 
-### 12.2 2.2 填写问卷
-
-| 旧名称 | 新名称 |
-| --- | --- |
-| `q22_prompt_NN` | `q2.2-prompt_NN` |
-| `q22_group_NN` | `q2.2-group_NN` |
-| `q22_comment` | `q2.2-comment` |
-| `q22_status` | `q2.2-status` |
-
-### 12.3 2.3 日志查找
-
-| 旧名称 | 新名称 |
-| --- | --- |
-| `q23_line_NN` | `q2.3-line_NN` |
-| `q23_status` | `q2.3-status` |
-
-### 12.4 2.4 账户登录
-
-| 旧名称 | 新名称 |
-| --- | --- |
-| `q24_login_name` | `q2.4-login_name` |
-| `q24_login_password` | `q2.4-login_password` |
-| `q24_login_button` | `q2.4-login_button` |
-| `q24_register_link` | `q2.4-register_link` |
-| `q24_register_name` | `q2.4-register_name` |
-| `q24_register_password` | `q2.4-register_password` |
-| `q24_register_email` | `q2.4-register_email` |
-| `q24_register_button` | `q2.4-register_button` |
-| `q24_back_button` | `q2.4-back_button` |
-| `q24_message` | `q2.4-message` |
-| `q24_status` | `q2.4-status` |
-
-### 12.5 2.5 修改设置
-
-| 旧名称 | 新名称 |
-| --- | --- |
-| `username_field` | `q2.5-username_field` |
-| `password_field` | `q2.5-password_field` |
-| `notify_checkbox` | `q2.5-notify_checkbox` |
-| `quality_radio` | `q2.5-quality_radio` |
-| `theme_selector` | `q2.5-theme_selector` |
-| `operation_mode` | `q2.5-operation_mode` |
-| `preset_selector` | `q2.5-preset_selector` |
-| `speed_slider` | `q2.5-speed_slider` |
-| `volume_slider` | `q2.5-volume_slider` |
-| `q25_status` | `q2.5-status` |
-
-### 12.6 2.6 对话交流
-
-| 旧名称 | 新名称 |
-| --- | --- |
-| `q26_show_server` | `q2.6-show_server` |
-| `q26_server_address` | `q2.6-server_address` |
-| `q26_mute` | `q2.6-mute` |
-| `q26_pin` | `q2.6-pin` |
-| `q26_clear` | `q2.6-clear` |
-| `q26_show_client` | `q2.6-show_client` |
-| `q26_client_info` | `q2.6-client_info` |
-| `q26_search` | `q2.6-search` |
-| `q26_search_result` | `q2.6-search_result` |
-| `q26_transcript` | `q2.6-transcript` |
-| `q26_message_input` | `q2.6-message_input` |
-| `q26_send` | `q2.6-send` |
-| `q26_status` | `q2.6-status` |
-
-### 12.7 2.9 社区互动
-
-| 旧名称 | 新名称 |
-| --- | --- |
-| `q29_text_NN` | `q2.9-text_NN` |
-| `q29_tag_NN` | `q2.9-tag_NN` |
-| `q29_like_NN` | `q2.9-like_NN` |
-| `q29_status` | `q2.9-status` |
-
-### 12.8 2.10 漏洞利用
-
-| 旧名称 | 新名称 |
-| --- | --- |
-| `q210_title` | `q2.10-title` |
-| `q210_account` | `q2.10-account` |
-| `q210_password` | `q2.10-password` |
-| `q210_login` | `q2.10-login` |
-| `q210_message` | `q2.10-message` |
-| `q210_is_member` | `q2.10-is_member` |
-| `q210_verifier` | `q2.10-verifier` |
-| `q210_level` | `q2.10-level` |
-| `q210_status` | `q2.10-status` |
-
-### 12.9 新题
-
-| 题目 | 名称 |
-| --- | --- |
-| 2.0.1 饭店服务 | 见第 2.2 节 |
-| 2.0.2 猜数游戏 | 见第 3.2 节 |
-| 2.7 文件编辑 | 见第 4.2 节 |
-| 2.8 封号申诉 | 见第 5.2 节 |
-
----
+2.7 的空行不注册组件，所以行号会有间隔；
+其余题目的编号在各自题目内唯一。
+单选组与下拉自动生成的子项名称为“父名_序号”，
+分组下拉为“父名_分组序号_选项序号”，例如 `q2.5-4_1`、`q2.5-7_1_1`。
 
 ## 13. 执行顺序
 

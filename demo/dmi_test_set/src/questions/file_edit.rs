@@ -113,7 +113,7 @@ impl FileEditQuestion {
 fn draw_lines(
     ui: &mut egui::Ui,
     lines: &[&'static str],
-    prefix: &str,
+    base: usize,
     collected: &mut Vec<(&'static str, DMIId)>,
 ) {
     for (index, line) in lines.iter().enumerate() {
@@ -122,7 +122,7 @@ fn draw_lines(
             continue;
         }
         let update = DMILabel::mono(line)
-            .dmi_name(format!("{prefix}_{:02}", index + 1))
+            .dmi_name(format!("q2.7-{}", base + index + 1))
             .show(ui);
         collected.push((line, update.id));
     }
@@ -141,11 +141,11 @@ impl TestQuestion for FileEditQuestion {
         ui.horizontal(|ui| {
             ui.label("文件　");
             for option in ["README.md", "main.rs"] {
-                let _ = DMIRadio::in_group("q2.7-file_radio", &mut self.file, option).show(ui);
+                let _ = DMIRadio::in_group("q2.7-1", &mut self.file, option).show(ui);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let update = DMIButton::primary("保存")
-                    .dmi_name("q2.7-save")
+                    .dmi_name("q2.7-2")
                     .show(ui);
                 save_requested = update.clicked;
             });
@@ -153,7 +153,7 @@ impl TestQuestion for FileEditQuestion {
         ui.add_space(6.0);
         ui.vertical_centered(|ui| {
             DMILabel::body(&self.message)
-                .dmi_name("q2.7-message")
+                .dmi_name("q2.7-3")
                 .show(ui);
         });
         let mut collected: Vec<(&'static str, DMIId)> = Vec::new();
@@ -161,9 +161,9 @@ impl TestQuestion for FileEditQuestion {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 if self.file == "README.md" {
-                    draw_lines(ui, &README_LINES, "q2.7-readme_line", &mut collected);
+                    draw_lines(ui, &README_LINES, 3, &mut collected);
                 } else {
-                    draw_lines(ui, &MAIN_LINES, "q2.7-main_line", &mut collected);
+                    draw_lines(ui, &MAIN_LINES, 20, &mut collected);
                 }
             });
         if save_requested {

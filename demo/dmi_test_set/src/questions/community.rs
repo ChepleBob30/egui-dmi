@@ -69,11 +69,11 @@ impl TestQuestion for CommunityQuestion {
                             ui.vertical(|ui| {
                                 ui.set_width(340.0);
                                 DMILabel::body(text)
-                                    .dmi_name(format!("q2.9-text_{number:02}").as_str())
+                                    .dmi_name(format!("q2.9-{}", 3 * number - 2).as_str())
                                     .show(ui);
                                 ui.horizontal(|ui| {
                                     DMILabel::caption(&format!("#{tag}"))
-                                        .dmi_name(format!("q2.9-tag_{number:02}").as_str())
+                                        .dmi_name(format!("q2.9-{}", 3 * number - 1).as_str())
                                         .show(ui);
                                     let liked = self.liked[index];
                                     let button = if liked {
@@ -82,7 +82,7 @@ impl TestQuestion for CommunityQuestion {
                                         DMIButton::primary("点赞")
                                     };
                                     let update = button
-                                        .dmi_name(format!("q2.9-like_{number:02}").as_str())
+                                        .dmi_name(format!("q2.9-{}", 3 * number).as_str())
                                         .show(ui);
                                     if update.clicked {
                                         self.liked[index] = !liked;

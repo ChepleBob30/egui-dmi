@@ -141,10 +141,10 @@ impl TestQuestion for QuestionnaireQuestion {
             .show(ui, |ui| {
                 for (index, item) in ITEMS.iter().enumerate() {
                     DMILabel::body(item.prompt)
-                        .dmi_name(format!("q2.2-prompt_{:02}", item.number))
+                        .dmi_name(format!("q2.2-{}", item.number * 2 - 1))
                         .show(ui);
                     for option in item.options {
-                        let group_name = format!("q2.2-group_{:02}", item.number);
+                        let group_name = format!("q2.2-{}", item.number * 2);
                         let _ = DMIRadio::in_group(
                             &group_name,
                             &mut self.answers[index],
@@ -157,7 +157,7 @@ impl TestQuestion for QuestionnaireQuestion {
                 ui.horizontal(|ui| {
                     ui.label("开放题　");
                     let _ = DMITextInput::new(&mut self.comment)
-                        .dmi_name("q2.2-comment")
+                        .dmi_name("q2.2-21")
                         .show(ui);
                 });
             });

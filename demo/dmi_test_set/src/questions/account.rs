@@ -92,7 +92,7 @@ impl AccountQuestion {
     fn show_message(&self, ui: &mut egui::Ui) {
         if !self.message.is_empty() {
             DMILabel::body(self.message.as_str())
-                .dmi_name("q2.4-message")
+                .dmi_name("q2.4-10")
                 .show(ui);
         }
     }
@@ -116,25 +116,25 @@ impl TestQuestion for AccountQuestion {
                             ui.horizontal(|ui| {
                                 ui.label("账户名");
                                 let _ = DMITextInput::new(&mut self.login_name)
-                                    .dmi_name("q2.4-login_name")
+                                    .dmi_name("q2.4-1")
                                     .show(ui);
                             });
                             ui.horizontal(|ui| {
                                 ui.label("密码　");
                                 let _ = DMITextInput::new(&mut self.login_password)
                                     .password(true)
-                                    .dmi_name("q2.4-login_password")
+                                    .dmi_name("q2.4-2")
                                     .show(ui);
                             });
                             ui.horizontal(|ui| {
                                 let login = DMIButton::primary("登录")
-                                    .dmi_name("q2.4-login_button")
+                                    .dmi_name("q2.4-3")
                                     .show(ui);
                                 if login.clicked {
                                     self.login();
                                 }
                                 let register = DMIButton::new("注册")
-                                    .dmi_name("q2.4-register_link")
+                                    .dmi_name("q2.4-4")
                                     .show(ui);
                                 if register.clicked {
                                     self.page = AccountPage::Register;
@@ -146,31 +146,31 @@ impl TestQuestion for AccountQuestion {
                             ui.horizontal(|ui| {
                                 ui.label("账户名");
                                 let _ = DMITextInput::new(&mut self.register_name)
-                                    .dmi_name("q2.4-register_name")
+                                    .dmi_name("q2.4-5")
                                     .show(ui);
                             });
                             ui.horizontal(|ui| {
                                 ui.label("密码　");
                                 let _ = DMITextInput::new(&mut self.register_password)
                                     .password(true)
-                                    .dmi_name("q2.4-register_password")
+                                    .dmi_name("q2.4-6")
                                     .show(ui);
                             });
                             ui.horizontal(|ui| {
                                 ui.label("邮箱　");
                                 let _ = DMITextInput::new(&mut self.register_email)
-                                    .dmi_name("q2.4-register_email")
+                                    .dmi_name("q2.4-7")
                                     .show(ui);
                             });
                             ui.horizontal(|ui| {
                                 let register = DMIButton::primary("注册")
-                                    .dmi_name("q2.4-register_button")
+                                    .dmi_name("q2.4-8")
                                     .show(ui);
                                 if register.clicked {
                                     self.register();
                                 }
                                 let back = DMIButton::new("返回")
-                                    .dmi_name("q2.4-back_button")
+                                    .dmi_name("q2.4-9")
                                     .show(ui);
                                 if back.clicked {
                                     self.page = AccountPage::Login;

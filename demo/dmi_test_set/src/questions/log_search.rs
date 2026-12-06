@@ -91,7 +91,7 @@ impl TestQuestion for LogSearchQuestion {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 for (index, line) in self.lines.iter().enumerate() {
-                    let name = format!("q2.3-line_{index:02}");
+                    let name = format!("q2.3-{}", index + 1);
                     DMILabel::body(line).dmi_name(name.as_str()).show(ui);
                     ui.add_space(3.0);
                 }
@@ -112,7 +112,7 @@ mod tests {
             .iter()
             .enumerate()
             .filter(|(_, line)| line.contains("DMI"))
-            .map(|(index, _)| format!("q2.3-line_{index:02}"))
+            .map(|(index, _)| format!("q2.3-{}", index + 1))
             .collect();
         assert_eq!(
             expected,

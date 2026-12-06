@@ -12,7 +12,9 @@ use egui::{
     Color32, ComboBox, Id, IdSalt, Margin, RadioButton, Response, RichText, Sense, Stroke,
     StrokeKind, TextEdit, TextStyle, TextWrapMode, Ui, WidgetText,
 };
+use std::collections::HashMap;
 use std::ops::RangeInclusive;
+use std::sync::{Mutex, OnceLock};
 
 /// 登记要求显式名称；没有名称的组件返回 SYSTEM，不写入条目。
 /// Registration needs an explicit name; unnamed widgets stay unregistered.
@@ -87,7 +89,7 @@ fn option_known(base_name: &str, option: &str) -> Option<DMIId> {
     if base_name.is_empty() {
         return None;
     }
-    id::id_by_name(&format!("{base_name}_{}", sanitize_name(option)))
+    id::id_by_name(&format!("{base_name}_{}", child_slot(base_name, option)))
 }
 
 /// 弹出层选项行：覆盖值决定显示文本、禁用与隐藏绘制。
@@ -1002,7 +1004,7 @@ impl<'a> DMIRadio<'a> {
             return DMIUpdate::new(DMIId::SYSTEM, false, false);
         };
         let group_name = self.group.clone().unwrap_or_default();
-        let child_name = format!("{}_{}", group_name, sanitize_name(self.text));
+        let child_name = format!("{}_{}", group_name, child_slot(&group_name, self.text));
         let parent_known = id::id_by_name(&group_name);
         let child_known = id::id_by_name(&child_name);
         let parent_enabled = enabled_effective(parent_known, self.enabled);
@@ -1399,7 +1401,7 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                 .collect();
             if self.groups.is_empty() {
                 for (index, option) in self.options.iter().enumerate() {
-                    let child_name = format!("{base_name}_{}", sanitize_name(&option.to_string()));
+                    let child_name = format!("{base_name}_{}", child_slot(&base_name, &option.to_string()));
                     let child_id = id::allocate_child(
                         button_egui.with(("dmi_option", index)),
                         DMIWidgetKind::Select,
@@ -1447,7 +1449,7 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                 for (group_index, (group_name, group_options)) in
                     self.groups.iter().enumerate()
                 {
-                    let group_full = format!("{base_name}_{}", sanitize_name(group_name));
+                    let group_full = format!("{base_name}_{}", child_slot(&base_name, group_name));
                     let group_id = id::allocate_child(
                         button_egui.with(("dmi_group", group_index)),
                         DMIWidgetKind::Select,
@@ -1481,8 +1483,10 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                         );
                     }
                     for (option_index, option) in group_options.iter().enumerate() {
-                        let child_name =
-                            format!("{group_full}_{}", sanitize_name(&option.to_string()));
+                        let child_name = format!(
+                            "{group_full}_{}",
+                            child_slot(&group_full, &option.to_string())
+                        );
                         let child_id = id::allocate_child(
                             button_egui.with(("dmi_group_option", group_index, option_index)),
                             DMIWidgetKind::Select,
@@ -1532,7 +1536,7 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
         if self.individual_ids || !self.groups.is_empty() {
             let base_name = id::name_of(dmi_id).unwrap_or_default();
             for (group_name, header_shown, header) in &drawn_groups {
-                let group_full = format!("{base_name}_{}", sanitize_name(group_name));
+                let group_full = format!("{base_name}_{}", child_slot(&base_name, group_name));
                 let header_id = id::allocate_child(
                     header.id,
                     DMIWidgetKind::Select,
@@ -1558,7 +1562,7 @@ impl<'a, Value: PartialEq + Clone + std::fmt::Display> DMISelect<'a, Value> {
                     ),
                     None => (base_name.as_str(), dmi_id),
                 };
-                let child_name = format!("{parent_name}_{}", sanitize_name(option_text));
+                let child_name = format!("{parent_name}_{}", child_slot(parent_name, option_text));
                 let child_id = id::allocate_child(
                     option_response.id,
                     DMIWidgetKind::Select,
@@ -1731,26 +1735,33 @@ impl<'a, Value: Numeric> DMISlider<'a, Value> {
     }
 }
 
-/// 清洗选项文本为名称片段（小写，符号转下划线）。
-/// Sanitizes option text into a lowercase name slug.
-fn sanitize_name(text: &str) -> String {
-    text.chars()
-        .map(|character| {
-            let lowered = character.to_ascii_lowercase();
-            if lowered.is_alphanumeric() || lowered == '_' || lowered == '-' {
-                lowered
-            } else {
-                '_'
-            }
-        })
-        .collect()
+/// 子项编号表的键与分组计数。 / Keys and per-group counters for child slots.
+type ChildSlotMap = HashMap<(String, String), usize>;
+type ChildSlotState = (HashMap<String, usize>, ChildSlotMap);
+
+/// 为同一父组件下的子项分配稳定编号。 / Stable numeric slot per parent child.
+fn child_slot(group: &str, text: &str) -> usize {
+    static STATE: OnceLock<Mutex<ChildSlotState>> = OnceLock::new();
+    let mut state = STATE
+        .get_or_init(|| Mutex::new((HashMap::new(), HashMap::new())))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let key = (group.to_owned(), text.to_owned());
+    if let Some(slot) = state.1.get(&key) {
+        return *slot;
+    }
+    let next = state.0.entry(group.to_owned()).or_insert(0);
+    *next += 1;
+    let slot = *next;
+    state.1.insert(key, slot);
+    slot
 }
 
 /// 按组名加选项文本查找成员编号，查不到时返回 None。
 /// Resolves a member id from group name and option text.
 fn group_member_id(group_name: &str, value: &Value) -> Option<DMIId> {
     let text = value.as_str()?;
-    id::id_by_name(&format!("{group_name}_{}", sanitize_name(text)))
+    id::id_by_name(&format!("{group_name}_{}", child_slot(group_name, text)))
 }
 
 /// 列出单选组的成员文本，供非法 current 的说明与建议使用。
@@ -1915,13 +1926,13 @@ mod tests {
         );
         let option = group_records
             .iter()
-            .find(|record| record.name == "case_grouped_select_声音_清澈")
+            .find(|record| record.name == "case_grouped_select_2_1")
             .expect("未展开的孙项也应已登记");
         let snapshot = observe::snapshot_of(option.id).expect("预登记子项有状态记录");
         assert!(!snapshot.visible, "未绘制子项应标记为不可见");
         let header = group_records
             .iter()
-            .find(|record| record.name == "case_grouped_select_画面")
+            .find(|record| record.name == "case_grouped_select_1")
             .expect("组头应已登记");
         let header_snapshot =
             observe::snapshot_of(header.id).expect("未展开时组头也应有状态记录");
