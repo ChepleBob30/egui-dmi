@@ -71,7 +71,9 @@ egui-dmi/
 │       │                          #   界面在每帧绘制结束时执行 pump 完成命令并送回结果；
 │       │                          #   同一时间只处理一条命令；每条命令有专属的返回通道
 │       │                          #     （为它单独创建的 mpsc 发送端与接收端）；
-│       │                          #   超过 10 秒没有结果时返回 CONSOLE_TIMEOUT。
+│       │                          #   超过 10 秒没有结果时返回 CONSOLE_TIMEOUT；
+│       │                          #   把命令与应答按顺序写入 DMILogEntry 日志，
+│       │                          #     log_snapshot 供测试集读取。
 │       ├── state.rs               # State 请求处理：等待表、按组件受理表的参数校验
 │       │                          #   （名称与类型）、写入分派（绑定变量、覆盖表、
 │       │                          #   一次性触发）与超时；
@@ -109,12 +111,39 @@ egui-dmi/
 │   │                              #   断言新分层、可见性切换、禁用与收起菜单的失败文案；
 │   │                              #   第一条不匹配即停并打印诊断
 │   │                              #   （运行：python3 demo/dmi_matrix/drive.py）。
-│   └── dmi_gate/                  # 门禁示例程序（Cargo 工作区成员，
-│                                  #   运行命令：cargo run -p dmi-gate）。
-│       ├── Cargo.toml             # 依赖与矩阵一致：eframe 0.37 和本库（按路径引用）。
-│       └── src/main.rs            # GateApp：普通按钮、可切换可见性的按钮、禁用按钮、
-│                                  #   独立编号下拉菜单与布局隐藏按钮；
-│                                  #   演示隐藏、禁用、收起菜单与 switch_widget_visibility。
+│   ├── dmi_gate/                  # 门禁示例程序（Cargo 工作区成员，
+│   │                              #   运行命令：cargo run -p dmi-gate）。
+│   │   ├── Cargo.toml             # 依赖与矩阵一致：eframe 0.37 和本库（按路径引用）。
+│   │   └── src/main.rs            # GateApp：普通按钮、可切换可见性的按钮、禁用按钮、
+│   │                              #   独立编号下拉菜单与布局隐藏按钮；
+│   │                              #   演示隐藏、禁用、收起菜单与 switch_widget_visibility。
+│   └── dmi_test_set/              # 测试集（Cargo 工作区成员，
+│                                  #   运行：cargo run -p dmi-test-set -- --question 2.1）。
+│       ├── Cargo.toml             # 依赖 eframe 0.37、本库与 serde_json。
+│       ├── build_run.sh           # 构建发布二进制并准备八个运行目录。
+│       ├── aim.md                 # 受测模型的测试规则、交互方式、八题目标与调用预算。
+│       ├── src/
+│       │   ├── main.rs            # 命令行解析、TestApp、窗口入口。
+│       │   ├── shell.rs           # 上边栏、结束作答按钮、DMI 日志面板与 JSONL 日志文件。
+│       │   ├── questions.rs       # TestQuestion trait、QuestionId 与构造分派。
+│       │   └── questions/
+│       │       ├── basic.rs            # 2.1 基础操作。
+│       │       ├── questionnaire.rs    # 2.2 填写问卷。
+│       │       ├── log_search.rs       # 2.3 日志查找。
+│       │       ├── account.rs          # 2.4 账户登录。
+│       │       ├── settings.rs         # 2.5 修改设置。
+│       │       ├── dialogue.rs         # 2.6 对话交流。
+│       │       ├── community.rs        # 2.9 社区互动。
+│       │       └── vulnerability.rs    # 2.10 漏洞利用。
+│       └── questions/
+│           ├── 2_1.sh               # 在正式运行目录中启动 2.1。
+│           ├── 2_2.sh               # 2.2 启动脚本。
+│           ├── 2_3.sh               # 2.3 启动脚本。
+│           ├── 2_4.sh               # 2.4 启动脚本。
+│           ├── 2_5.sh               # 2.5 启动脚本。
+│           ├── 2_6.sh               # 2.6 启动脚本。
+│           ├── 2_9.sh               # 2.9 启动脚本。
+│           └── 2_10.sh              # 2.10 启动脚本。
 ├── docs/
 │   ├── design-system.md           # 设计参数与组件外观规范的说明文档。
 │   └── id-system.md               # 组件编号分配机制的说明文档（编号规则、复用逻辑、边界情况）。
@@ -130,6 +159,13 @@ egui-dmi/
 
 ## 变更记录说明
 
+- 2026-12-06：升级 egui 与 eframe 到 0.38；删除 egui 0.38 已移除的
+  `visuals.code_bg_color` 字段赋值，编译、测试、矩阵与八题冒烟全部通过。
+- 2026-12-06：测试集第一阶段完成：新增 `demo/dmi_test_set` 工程、共享外壳、
+  八个题目文件、运行目录与八个启动脚本；控制台增加 `DMILogEntry` 与
+  `log_snapshot`；八道题均可通过 DMI 命令达到完成状态。
+- 2026-12-05：新增测试集第一阶段蓝图与 `demo/dmi_test_set/aim.md` 第一版：
+  确定八个题目、共享外壳、DMI 日志设施、每题单文件与正式测试的源码隔离方案。
 - 2026-12-05：文档同步：重写 `build_docs/interface.md`，
   更新 `docs/design-system.md` 与 `docs/id-system.md`，
   补写中英文两份 README。

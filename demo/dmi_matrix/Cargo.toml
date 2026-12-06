@@ -5,5 +5,5 @@ edition = "2024"
 publish = false
 
 [dependencies]
-eframe = "0.37"
+eframe = "0.38"
 egui-dmi = { path = "../.." }

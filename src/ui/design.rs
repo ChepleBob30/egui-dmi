@@ -238,7 +238,6 @@ impl DesignLanguages {
             colors.background.lerp_to_gamma(Color32::WHITE, 0.55)
         };
         visuals.text_edit_bg_color = Some(colors.surface);
-        visuals.code_bg_color = visuals.extreme_bg_color;
         visuals.warn_fg_color = colors.destructive;
         visuals.error_fg_color = colors.destructive;
         visuals.hyperlink_color = colors.accent;

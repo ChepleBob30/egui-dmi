@@ -20,14 +20,26 @@ pub const CONSOLE_TIMEOUT: DMIFailure = DMIFailure {
     suggestion: "Check that the app calls DMIConsole::pump each frame.",
 };
 
-/// 线程与界面共享的数据：待处理命令、结果送回通道和超时。
-/// Shared core: inbox of (command, reply-sender) plus test-tunable timeout.
+/// 一次 DMI 调用：原始命令与程序应答。
+/// One DMI call: the raw command and the response the program produced.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DMILogEntry {
+    /// 控制台收到的完整命令文本。
+    pub command: String,
+    /// 程序送回并打印的完整应答文本。
+    pub response: String,
+}
+
+/// 线程与界面共享的数据：待处理命令、结果送回通道、超时与调用日志。
+/// Shared core: inbox, reply channels, timeout and the call log.
 struct ConsoleShared {
     /// 待处理命令列表：控制台线程写入，界面每帧结束时取走。
     /// Inbox: pushed by the reader thread, drained at frame start.
     inbox: Mutex<Vec<(String, Sender<String>)>>,
     /// 等待结果返回的最长时间（秒）。 / Reply wait timeout in seconds.
     timeout_seconds: f32,
+    /// 按调用顺序保存的命令与应答。 / Command and response pairs in order.
+    log: Mutex<Vec<DMILogEntry>>,
 }
 
 /// 运行时控制台：保存共享数据；控制台线程由 spawn 启动。
@@ -50,11 +62,22 @@ impl DMIConsole {
         let shared = Arc::new(ConsoleShared {
             inbox: Mutex::new(Vec::new()),
             timeout_seconds,
+            log: Mutex::new(Vec::new()),
         });
         let thread_shared = Arc::clone(&shared);
         let repaint_context = ctx.clone();
         std::thread::spawn(move || console_loop(thread_shared, repaint_context));
         Self { shared }
+    }
+
+    /// 读取从启动到现在的全部调用日志，返回一份副本。
+    /// Returns a copy of every call recorded since startup.
+    pub fn log_snapshot(&self) -> Vec<DMILogEntry> {
+        self.shared
+            .log
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
     }
 
     /// 每帧绘制结束时调用：取出全部命令逐条执行，随后推进 State 等待表。
@@ -116,10 +139,20 @@ fn console_loop(shared: Arc<ConsoleShared>, ctx: Context) {
                 .inbox
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            inbox.push((command, sender));
+            inbox.push((command.clone(), sender));
         }
         ctx.request_repaint();
         let response = wait_outcome(&receiver, shared.timeout_seconds);
+        {
+            let mut log = shared
+                .log
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            log.push(DMILogEntry {
+                command,
+                response: response.clone(),
+            });
+        }
         let mut output = std::io::stdout().lock();
         let _ = writeln!(output, "{response}");
         let _ = output.flush();
@@ -137,6 +170,7 @@ mod tests {
             shared: Arc::new(ConsoleShared {
                 inbox: Mutex::new(Vec::new()),
                 timeout_seconds,
+                log: Mutex::new(Vec::new()),
             }),
         }
     }
@@ -181,6 +215,32 @@ mod tests {
         let receiver = submit(&console.shared, "{\"request_type\":\"OBSERVATION\"}");
         let response = wait_outcome(&receiver, console.shared.timeout_seconds);
         assert!(response.contains("CONSOLE_TIMEOUT"), "{response}");
+    }
+
+    /// 日志入口按调用顺序返回命令与应答。
+    /// The log accessor returns command and response pairs in order.
+    #[test]
+    fn log_snapshot_returns_entries_in_order() {
+        let console = test_console(10.0);
+        {
+            let mut log = console
+                .shared
+                .log
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            log.push(DMILogEntry {
+                command: "first".to_owned(),
+                response: "one".to_owned(),
+            });
+            log.push(DMILogEntry {
+                command: "second".to_owned(),
+                response: "two".to_owned(),
+            });
+        }
+        let entries = console.log_snapshot();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].command, "first");
+        assert_eq!(entries[1].response, "two");
     }
 
     /// 空行被忽略；普通行去掉空白后作为命令处理。

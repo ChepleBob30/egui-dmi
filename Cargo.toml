@@ -8,8 +8,8 @@ name = "egui_dmi"
 path = "src/lib.rs"
 
 [dependencies]
-egui = "0.37.0"
+egui = "0.38.0"
 serde_json = { version = "1", features = ["preserve_order"] }
 
 [workspace]
-members = ["demo/dmi_gallery", "demo/dmi_matrix", "demo/dmi_gate"]
+members = ["demo/dmi_gallery", "demo/dmi_matrix", "demo/dmi_gate", "demo/dmi_test_set"]
