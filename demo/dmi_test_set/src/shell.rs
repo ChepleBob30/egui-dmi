@@ -105,7 +105,7 @@ impl TestShell {
             );
             let response = egui_dmi::dmi::call_dmi(&command);
             if let Some(file) = &mut self.log_file
-                && let Err(error) = file.append_raw(&command, &response)
+                && let Err(error) = file.append_final(&command, &response)
             {
                 eprintln!("最终状态写入失败：{error}");
             }
@@ -138,11 +138,12 @@ impl DMILogFile {
         Ok(Self { file, written: 0 })
     }
 
-    /// 追加一条原始命令与应答。 / Appends one raw command and response.
-    fn append_raw(&mut self, command: &str, response: &str) -> std::io::Result<()> {
+    /// 追加一条最终状态记录，统计时排除。 / Appends a final-state entry, excluded from stats.
+    fn append_final(&mut self, command: &str, response: &str) -> std::io::Result<()> {
         self.written += 1;
         let line = serde_json::json!({
             "sequence": self.written,
+            "phase": "final_state",
             "command": command,
             "response": response,
         });

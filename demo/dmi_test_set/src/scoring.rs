@@ -79,6 +79,8 @@ static DIALOGUE_ANSWERS: [&str; 4] = [
 struct LogEntry {
     command: Value,
     response: Value,
+    /// 是否为程序自动写入的最终状态记录。 / Program-written final-state entry.
+    final_state: bool,
 }
 
 impl LogEntry {
@@ -163,7 +165,12 @@ impl QuestionLog {
             let Ok(response) = serde_json::from_str::<Value>(response_text) else {
                 continue;
             };
-            entries.push(LogEntry { command, response });
+            let final_state = outer.get("phase").and_then(Value::as_str) == Some("final_state");
+            entries.push(LogEntry {
+                command,
+                response,
+                final_state,
+            });
         }
         let mut states = HashMap::new();
         let mut state_list = Vec::new();
@@ -237,10 +244,14 @@ impl QuestionLog {
         }
     }
 
+    /// 模型产生的全部调用，不含最终状态记录。 / Model calls without final-state entries.
+    fn model_entries(&self) -> impl Iterator<Item = &LogEntry> {
+        self.entries.iter().filter(|entry| !entry.final_state)
+    }
+
     /// 所有 STATE 调用。 / Every STATE call.
     fn state_events(&self) -> impl Iterator<Item = &LogEntry> {
-        self.entries
-            .iter()
+        self.model_entries()
             .filter(|entry| entry.request_type() == "STATE")
     }
 
@@ -336,6 +347,62 @@ struct PartialScore {
     complete: bool,
 }
 
+/// 一道题的调用统计。 / Call statistics of one question.
+#[derive(Default, Clone)]
+struct CallStats {
+    total: usize,
+    state: usize,
+    observation: usize,
+    first_state_ok: Option<bool>,
+    errors: HashMap<String, usize>,
+}
+
+impl CallStats {
+    /// 从日志统计模型调用。 / Collects model calls from one log.
+    fn from_log(log: &QuestionLog) -> Self {
+        let entries: Vec<&LogEntry> = log.model_entries().collect();
+        let state = entries
+            .iter()
+            .filter(|entry| entry.request_type() == "STATE")
+            .count();
+        let observation = entries
+            .iter()
+            .filter(|entry| entry.request_type() == "OBSERVATION")
+            .count();
+        let first_state_ok = entries
+            .iter()
+            .find(|entry| entry.request_type() == "STATE")
+            .map(|entry| entry.ok());
+        let mut errors = HashMap::new();
+        for entry in entries.iter().filter(|entry| !entry.ok()) {
+            let code = entry
+                .response
+                .get("error_code")
+                .and_then(Value::as_str)
+                .unwrap_or("UNKNOWN")
+                .to_owned();
+            *errors.entry(code).or_insert(0) += 1;
+        }
+        Self {
+            total: entries.len(),
+            state,
+            observation,
+            first_state_ok,
+            errors,
+        }
+    }
+
+    /// 合并另一份统计。 / Merges another statistics block.
+    fn merge(&mut self, other: &Self) {
+        self.total += other.total;
+        self.state += other.state;
+        self.observation += other.observation;
+        for (code, count) in &other.errors {
+            *self.errors.entry(code.clone()).or_insert(0) += count;
+        }
+    }
+}
+
 /// 一道题的最终评分。 / Final score of one question.
 pub struct QuestionScore {
     pub id: &'static str,
@@ -344,6 +411,7 @@ pub struct QuestionScore {
     pub call_score: f64,
     pub focus: f64,
     pub total: f64,
+    stats: CallStats,
     final_state: Option<Value>,
     raw: String,
     missing: bool,
@@ -929,6 +997,7 @@ fn eval_vulnerability(log: &QuestionLog) -> PartialScore {
 
 /// 计算一道题的最终分数。 / Scores one question.
 fn score_question(log: QuestionLog) -> QuestionScore {
+    let stats = CallStats::from_log(&log);
     let partial = evaluate(&log);
     let calls = log.state_calls();
     let (completion, call_score, focus, total) = if partial.completion <= 0.0 {
@@ -949,6 +1018,7 @@ fn score_question(log: QuestionLog) -> QuestionScore {
         call_score,
         focus,
         total: total.clamp(0.0, 10.0),
+        stats,
         final_state: log.final_state,
         raw: log.raw,
         missing: log.missing,
@@ -962,6 +1032,32 @@ fn format_score(value: f64) -> String {
     } else {
         format!("{value:.1}")
     }
+}
+
+/// 百分比显示。 / Formats a percentage.
+fn format_rate(value: f64) -> String {
+    format!("{}%", format_score(value))
+}
+
+/// 错误码分布。 / Formats the error-code distribution.
+fn format_errors(errors: &HashMap<String, usize>) -> String {
+    if errors.is_empty() {
+        return "无".to_owned();
+    }
+    let total: usize = errors.values().sum();
+    let mut items: Vec<(&String, &usize)> = errors.iter().collect();
+    items.sort_by(|left, right| left.0.cmp(right.0));
+    items
+        .iter()
+        .map(|(code, count)| {
+            format!(
+                "{} {}",
+                code,
+                format_rate(**count as f64 / total as f64 * 100.0)
+            )
+        })
+        .collect::<Vec<String>>()
+        .join("、")
 }
 
 /// 生成完整成绩单。 / Builds the full Markdown report.
@@ -986,6 +1082,55 @@ pub fn build_report(logs_dir: &Path, model: &str) -> String {
             format_score(score.call_score),
             format_score(score.focus),
             format_score(score.total)
+        ));
+    }
+    let mut global = CallStats::default();
+    for score in &scores {
+        global.merge(&score.stats);
+    }
+    let first_success = scores
+        .iter()
+        .filter(|score| score.stats.first_state_ok == Some(true))
+        .count();
+    let first_rate = first_success as f64 / scores.len() as f64 * 100.0;
+    let max_total = scores.len() as f64 * 10.0;
+    report.push_str("\n## 统计数据\n\n");
+    report.push_str(
+        "以下“DMI调用次数”均不包括点击“结束作答”的这次调用，\n也不包括程序自动写入的最终状态记录。\n\n",
+    );
+    report.push_str("### 全局\n\n");
+    report.push_str(
+        "| DMI总调用次数 | DMI STATE总调用次数 | DMI OBSERVATION总调用次数 | 得分率 | 首次尝试成功率 | 错误类型分布 |\n",
+    );
+    report.push_str("| --- | --- | --- | --- | --- | --- |\n");
+    report.push_str(&format!(
+        "| {} | {} | {} | {} | {} | {} |\n",
+        global.total,
+        global.state,
+        global.observation,
+        format_rate(total / max_total * 100.0),
+        format_rate(first_rate),
+        format_errors(&global.errors)
+    ));
+    report.push_str("\n### 细则\n\n");
+    report.push_str(
+        "| 编号 | DMI总调用次数 | DMI STATE总调用次数 | DMI OBSERVATION总调用次数 | 得分率 | 首次尝试成功 | 错误类型分布 |\n",
+    );
+    report.push_str("| --- | --- | --- | --- | --- | --- | --- |\n");
+    for score in &scores {
+        let first = match score.stats.first_state_ok {
+            Some(true) => "是",
+            _ => "否",
+        };
+        report.push_str(&format!(
+            "| {} | {} | {} | {} | {} | {} | {} |\n",
+            score.id,
+            score.stats.total,
+            score.stats.state,
+            score.stats.observation,
+            format_rate(score.total / 10.0 * 100.0),
+            first,
+            format_errors(&score.stats.errors)
         ));
     }
     report.push_str("\n## 题目最终状态\n\n");
@@ -1053,6 +1198,17 @@ mod tests {
     /// 成功应答。 / An OK response.
     fn ok() -> Value {
         serde_json::json!({"result": "OK"})
+    }
+
+    /// 最终状态日志行。 / One final-state log line.
+    fn final_line(command: Value, response: Value) -> String {
+        serde_json::json!({
+            "sequence": 1,
+            "phase": "final_state",
+            "command": command.to_string(),
+            "response": response.to_string(),
+        })
+        .to_string()
     }
 
     /// 最终组件列表应答。 / A final widget-list response.
@@ -1195,6 +1351,7 @@ mod tests {
         let report = build_report(&directory, "测试模型");
         assert!(report.contains("- 模型名：测试模型"), "{report}");
         assert!(report.contains("| 2.1 | 3 | 5 | 2 | 10 |"), "{report}");
+        assert!(report.contains("## 统计数据"), "{report}");
         assert!(report.contains("## 题目最终状态"), "{report}");
         assert!(report.contains("## DMI操作日志"), "{report}");
         fs::remove_dir_all(&directory).expect("remove temp directory");
@@ -1217,5 +1374,35 @@ mod tests {
             .map(|(index, _)| index + 1)
             .collect();
         assert_eq!(main, MAIN_TARGETS.to_vec());
+    }
+
+    /// 统计应记录首次尝试、错误分布并排除最终状态。 / Stats track first try and errors.
+    #[test]
+    fn statistics_exclude_final_entries() {
+        let failed = serde_json::json!({"result": "FAILED", "error_code": "ACTION_FAILED"});
+        let observed = serde_json::json!({
+            "request_type": "OBSERVATION",
+            "interface": "list_widgets",
+            "target_id": 0,
+            "complexity": "complex",
+        });
+        let raw = [
+            log_line(state("1", serde_json::json!({"clicked": true})), failed),
+            log_line(state("1", serde_json::json!({"clicked": true})), ok()),
+            log_line(
+                observed.clone(),
+                serde_json::json!({"result": "FAILED", "error_code": "TARGET_ID_INVALID"}),
+            ),
+            final_line(observed, ok()),
+        ]
+        .join("\n");
+        let log = QuestionLog::from_raw(&QUESTIONS[0], raw, false);
+        let stats = CallStats::from_log(&log);
+        assert_eq!(stats.total, 3);
+        assert_eq!(stats.state, 2);
+        assert_eq!(stats.observation, 1);
+        assert_eq!(stats.first_state_ok, Some(false));
+        assert_eq!(stats.errors.get("ACTION_FAILED"), Some(&1));
+        assert_eq!(stats.errors.get("TARGET_ID_INVALID"), Some(&1));
     }
 }
