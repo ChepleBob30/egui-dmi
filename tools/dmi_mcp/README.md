@@ -30,8 +30,12 @@ tool_timeout_sec = 120
 
 MCP 服务会在每次 `tools/list`、`terminal_start` 与 `dmi_command` 前
 重新读取 `~/.codex/config.toml` 中本服务的 `env` 表。
-修改 `DMI_COMPLEXITY` 或 `DMI_MODEL_NAME` 后，不需要重启 Codex，
-下一次工具调用就会生效。
+配置只用于补齐进程环境中没有的变量；**进程环境变量优先**。
+因此 shell 里导出的 `DMI_COMPLEXITY` 与 `DMI_MODEL_NAME` 不会被旧配置覆盖。
+
+如果某个变量已经在启动 Codex 时存在于进程环境里，
+修改配置文件不会覆盖它；需要修改 shell 环境并重启 Codex。
+配置文件里的值只在进程环境缺少该变量时生效。
 
 服务通过以下条件找到自己的配置：
 
@@ -45,11 +49,11 @@ MCP 服务会在每次 `tools/list`、`terminal_start` 与 `dmi_command` 前
 模型名按以下优先级解析：
 
 1. 配置条目顶层的 `model_name`；
-2. 配置 `env` 里的 `DMI_MODEL_NAME`；
-3. 进程启动时的 `DMI_MODEL_NAME`、`MODEL_NAME`、`AI_NAME` 或 `CODEX_MODEL`；
+2. 进程启动时的 `DMI_MODEL_NAME`、`MODEL_NAME`、`AI_NAME` 或 `CODEX_MODEL`；
+3. 配置 `env` 里的 `DMI_MODEL_NAME`；
 4. 默认 `mcp-agent`。
 
-配置里的值会覆盖启动时的环境变量，但不会把启动时的值丢掉。
+复杂度同理：进程环境里的 `DMI_COMPLEXITY` 优先于配置 `env`。
 
 也可以用命令行添加：
 

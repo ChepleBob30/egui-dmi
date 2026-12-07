@@ -86,8 +86,10 @@ def refresh_environment() -> None:
     if not isinstance(env, dict):
         env = {}
     RUNTIME_ENV.clear()
-    RUNTIME_ENV.update(BASE_ENV)
     RUNTIME_ENV.update({str(key): str(value) for key, value in env.items()})
+    # 进程环境变量优先于配置文件，避免旧配置覆盖 shell 设置。
+    # Process environment wins over the config file.
+    RUNTIME_ENV.update(BASE_ENV)
     model_name = chosen.get("model_name")
     if isinstance(model_name, str) and model_name.strip():
         RUNTIME_ENV["DMI_MODEL_NAME"] = model_name.strip()
