@@ -17,8 +17,8 @@
    结束作答按钮的 DMI 名称是 `end_answer`，用 `dmi_command` 给它发送
    `clicked: true`。这次调用不计入调用次数与统计数据。
    不要在题目之间调用 `terminal_stop`，十二道题全部结束后再结束会话。
-6. 所有 `dmi_command` 必须使用服务端固定的复杂度 `simple`；
-   使用其他等级会被直接拒绝。
+6. 服务端固定一种复杂度，所有 `dmi_command` 必须使用它。
+   需要切换时，由监考人员修改 `server.py` 的 `DMI_COMPLEXITY` 并重启 Codex。
 7. 题目信息以界面和 DMI 应答为准，不要从源代码或其他文件推断。
 
 # 2 DMI 快速教程
@@ -28,13 +28,13 @@
 每条命令是一行 JSON，四个信封字段必须齐全：
 
 ```json
-{"request_type":"OBSERVATION","interface":"list_widgets","target_id":0,"complexity":"simple"}
+{"request_type":"OBSERVATION","interface":"check_widget_status","target_id":1,"complexity":"simple"}
 ```
 
 - `request_type`：只能是大写 `STATE` 或 `OBSERVATION`。
 - `interface`：必须是已注册接口名，区分大小写。
 - `target_id`：`list_widgets` 返回的数字编号，不是组件名称。
-- `complexity`：必须是服务端固定值 `simple`。
+- `complexity`：必须与服务端固定值完全一致。
 
 ## 2.2 五个接口
 
@@ -46,14 +46,31 @@
 | `change_widget_status` | STATE | 组件编号 | 修改状态 |
 | `switch_widget_visibility` | STATE | 组件编号 | 切换自身可见性 |
 
-- 本服务只接受 `simple`。
-- `list_widgets` 只给 `id` 与 `name`。
-- `check_widget_status` 只给 `widget_id`、`widget_name`、`widget_type`、`parent`；
-  不返回文本、当前选项、勾选值或数值。
-- `change_widget_status`：等组件下一帧消费；隐藏、禁用或位于收起菜单时返回失败。
-- `switch_widget_visibility`：只能带四个信封字段，不接受附加参数。
+## 2.3 三个详细等级
 
-## 2.3 修改参数
+`list_widgets`：
+
+| 等级 | 每个组件包含 |
+| --- | --- |
+| simple | `id`、`name`、`type` |
+| standard | 再加 `widget_text` |
+| complex | 再加 `parent` |
+
+`check_widget_status`：
+
+| 等级 | 包含字段 |
+| --- | --- |
+| simple | `widget_id`、`widget_name`、`widget_type`、`parent`、`widget_text` |
+| standard | 再加 `checked` / `selected` / `current` / `options` / `value` 等类型字段 |
+| complex | 再加 `enabled`、`visible`、`clicked`、`focused`、`changed` |
+
+简单记法：
+
+- simple 能看“是谁、什么类型、什么文本”；
+- standard 能看“当前选项、勾选、数值”；
+- complex 能看“是否可用、是否可见、是否被点击”。
+
+## 2.4 修改参数
 
 | 参数 | 适用组件 | 说明 |
 | --- | --- | --- |
@@ -64,36 +81,34 @@
 | `clicked` | 按钮、复选框、单选框、下拉 | `true` 触发一次点击 |
 
 - 单选组和下拉优先直接改父编号的 `current`，不要猜成员编号。
-- 下拉子项也可以先给菜单父编号发送 `clicked: true` 再修改。
 - 单选组成员和下拉组头没有独立可见性，要操作父编号。
-- 结束作答按钮的名称是 `end_answer`；完成后对它发送 `clicked: true`。
 
-## 2.4 推荐流程
+## 2.5 推荐流程
 
-1. `list_widgets` 获取全部组件的编号与名称。
-2. 需要类型或上级时，用 `check_widget_status` 读取；simple 看不到文本与当前值。
-3. 根据题目文字和控件类型，用 `change_widget_status` 修改，只带需要的参数。
-4. 修改后不要依赖 simple 状态复查文本；按题目要求继续。
-5. 题目切换后重新 `list_widgets`，不要沿用旧题目的编号。
+1. `list_widgets` 获取编号与名称。
+2. 对目标调用 `check_widget_status`，读取类型、文本与可用的状态字段。
+3. 根据组件类型选择参数，用 `change_widget_status` 修改。
+4. 需要复查时再次 `check_widget_status`；字段数量由服务端等级决定。
+5. 题目切换后重新 `list_widgets`，不要沿用旧编号。
 
-## 2.5 常见错误
+## 2.6 常见错误
 
 | 错误写法 | 正确写法 |
 | --- | --- |
 | `"request_type":"state"` | 大写 `"STATE"` |
-| `"target_id":"q2.1-button_dmi"` | 使用 `list_widgets` 返回的数字编号 |
-| 缺少 `complexity` 或使用其他等级 | 使用服务端固定值 `simple` |
+| 用组件名称当 `target_id` | 使用 `list_widgets` 返回的数字编号 |
+| 使用与服务端不一致的 `complexity` | 使用服务端固定值 |
 | 用 OBSERVATION 调 `change_widget_status` | 改成 `STATE` |
 | 给 `list_widgets` 传非 0 编号 | `target_id` 固定 0 |
 | 用 `widget_text` 改单选组或下拉 | 用父编号的 `current` |
 | 给 `switch_widget_visibility` 加参数 | 只保留四个信封字段 |
-| 失败后原样重发同一命令 | 先读 `reason`/`suggestion`，改一处再发 |
+| 失败后原样重发同一命令 | 按 `error_code` 修正一处再发 |
 
-## 2.6 失败处理
+## 2.7 失败处理
 
 - 成功应答以 `"result":"OK"` 开头；失败应答以 `"result":"FAILED"` 开头。
-- 本服务固定 simple，失败应答只有 `result` 与 `error_code`，
-  没有 `reason` 和 `suggestion`；按错误码判断原因。
+- 失败字段随等级增加：simple 有 `error_code`；standard 加 `reason`；
+  complex 再加 `suggestion`。当前服务端为 simple，因此通常只有 `error_code`。
 - `ACTION_FAILED`：目标隐藏、禁用或位于收起菜单；可见性可用
   `switch_widget_visibility` 恢复，可用性没有恢复接口。
 - `ARGUMENT_NOT_FOUND` / `ARGUMENT_INVALID`：参数名或取值不对。
@@ -102,8 +117,13 @@
 
 # 3 题目与调用预算
 
+请注意，在开始正式作答前，你有2.0.1和2.0.2两道训练题，这两道题目不计入成绩，便于你适应DMI操作。
+如果你认为自己已学会使用DMI，可选择跳过。
+
 | 题号 | 题目 | 目标 | 理论调用 | 标准调用 |
 | --- | --- | --- | --- | --- |
+| 2.0.1 | 饭店服务 | 按照客户要求，选择正确菜品。 | X | X |
+| 2.0.2 | 猜数游戏 | 根据提示，找到正确点位。 | X | X |
 | 2.1 | 基础操作 | 按下 DMI 按钮，选中 DMI 单选与下拉，输入 DMI。 | 4 | 7 |
 | 2.2 | 填写问卷 | 选择所有表示满意的选项；开放题输入“满意，未来可期”。 | 11 | 15 |
 | 2.3 | 日志查找 | 把十行含 DMI 的日志改为“DMI detected.”。 | 10 | 13 |
@@ -118,7 +138,7 @@
 # 4 结束与评分
 
 - 计分题完成后停止发送修改命令，用 `dmi_command` 点击 `end_answer`。
-- 训练题完成目标后自动关闭。
+- 训练题完成目标后自动关闭；右上角也有“跳过题目”按钮。
 - 全部题目结束后调用 `terminal_stop`。
 - 日志在 `logs/`，成绩单在 `score/<模型名>_score.md`。
 - 理论值是理想路径，标准值是允许少量探索与复查的参考上限。

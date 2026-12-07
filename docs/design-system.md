@@ -125,11 +125,11 @@ standard 追加 `reason`（失败原因）；complex 再追加 `suggestion`（�
 - `greet`：自检问候接口，只支持 OBSERVATION，`target_id` 固定为 0。
   simple 返回欢迎语；standard 追加项目名称；complex 再追加依赖库及其版本。
 - `list_widgets`：按三个详细等级列出注册表条目，只支持 OBSERVATION，
-  `target_id` 固定为 0；simple 返回编号与名称，standard 追加类型，
+  `target_id` 固定为 0；simple 返回编号、名称与类型，standard 追加文本，
   complex 追加上级编号。测试脚本用它枚举全部目标编号。
 - `check_widget_status`：读取指定编号组件的当前状态，只支持 OBSERVATION。
-  simple 返回 `widget_id`、`widget_name`、`widget_type`、`parent`；
-  standard 追加 `widget_text`，并按组件类型追加状态字段
+  simple 返回 `widget_id`、`widget_name`、`widget_type`、`parent`、`widget_text`；
+  standard 按组件类型追加状态字段
   （复选框的 `checked`、独立单选框的 `selected`、下拉与单选组父编号的
   `current` 与 `options`、滑块的 `value`、`minimum`、`maximum`；
   下拉子项与孙项、单选组成员没有专属字段，选中情况从父编号读取）；

@@ -39,8 +39,8 @@ pub fn greet(command: &DMICommand) -> String {
     ok_response(pairs)
 }
 
-/// 列出已登记组件；simple 给编号与名称，standard 加类型，complex 加父编号。
-/// Lists widgets: simple gives id and name, standard adds type, complex adds parent.
+/// 列出已登记组件；simple 给编号、名称与类型，standard 加文本，complex 加父编号。
+/// Lists widgets: simple gives id/name/type, standard adds text, complex adds parent.
 /// 仅 OBSERVATION 类型、仅系统 0 号；三个档都返回 widgets 数组。
 /// Observation on the system id only; every tier returns a widgets array.
 pub fn list_widgets(command: &DMICommand) -> String {
@@ -57,11 +57,15 @@ pub fn list_widgets(command: &DMICommand) -> String {
             let mut object = Map::new();
             object.insert("id".to_owned(), Value::String(record.id.to_string()));
             object.insert("name".to_owned(), Value::String(record.name.clone()));
+            object.insert(
+                "type".to_owned(),
+                Value::String(record.kind.as_str().to_owned()),
+            );
             if command.complexity >= DMIComplexity::Standard {
-                object.insert(
-                    "type".to_owned(),
-                    Value::String(record.kind.as_str().to_owned()),
-                );
+                let text = observe::snapshot_of(record.id)
+                    .map(|snapshot| snapshot.basics.widget_text())
+                    .unwrap_or_default();
+                object.insert("widget_text".to_owned(), Value::String(text));
             }
             if command.complexity >= DMIComplexity::Complex {
                 object.insert(
@@ -87,7 +91,7 @@ pub fn check_widget_status(command: &DMICommand) -> String {
 }
 
 /// 按三个详细等级组装组件状态应答，只服务 OBSERVATION 请求。
-/// simple 只含注册表四元组，standard 追加组件状态，
+/// simple 含注册表四元组与 widget_text，standard 追加类型状态，
 /// complex 再追加可用、可见与交互标志。
 /// Status assembly for OBSERVATION requests across the three tiers.
 pub fn status_response(command: &DMICommand) -> String {
@@ -114,9 +118,9 @@ pub fn status_response(command: &DMICommand) -> String {
         ("widget_name".to_owned(), Value::String(record.name.clone())),
         ("widget_type".to_owned(), Value::String(record.kind.as_str().to_owned())),
         ("parent".to_owned(), Value::String(record.parent.to_string())),
+        ("widget_text".to_owned(), Value::String(snapshot.basics.widget_text())),
     ];
     if command.complexity >= DMIComplexity::Standard {
-        pairs.push(("widget_text".to_owned(), Value::String(snapshot.basics.widget_text())));
         // 基本信息按组件类型追加：状态字段与候选、范围一并输出。
         // Type-specific state fields join the standard tier.
         match &snapshot.basics {
@@ -361,9 +365,9 @@ mod tests {
             .unwrap_or_else(|| panic!("widget {name} missing"))
     }
 
-    /// simple 档只返回编号与名称。 / Simple returns id and name only.
+    /// simple 档返回编号、名称与类型。 / Simple returns id, name and type.
     #[test]
-    fn list_widgets_simple_has_id_and_name() {
+    fn list_widgets_simple_has_id_name_type() {
         let parent = allocate(
             Id::NULL.with("lw_simple_parent"),
             DMIWidgetKind::Button,
@@ -381,7 +385,8 @@ mod tests {
             item["name"],
             Value::String("case_list_simple_child".to_owned())
         );
-        assert!(item.get("type").is_none());
+        assert_eq!(item["type"], Value::String("label".to_owned()));
+        assert!(item.get("widget_text").is_none());
         assert!(item.get("parent").is_none());
     }
 
@@ -404,6 +409,7 @@ mod tests {
             "case_list_standard_child",
         );
         assert_eq!(item["type"], Value::String("label".to_owned()));
+        assert_eq!(item["widget_text"], Value::String(String::new()));
         assert!(item.get("parent").is_none());
     }
 
@@ -426,6 +432,7 @@ mod tests {
             "case_list_complex_child",
         );
         assert_eq!(item["type"], Value::String("label".to_owned()));
+        assert_eq!(item["widget_text"], Value::String(String::new()));
         assert_eq!(item["parent"], Value::String(parent.to_string()));
     }
 

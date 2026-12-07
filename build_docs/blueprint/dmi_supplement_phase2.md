@@ -9,8 +9,8 @@
 
 第 3.1 节要求 `list_widgets` 适应项目的复杂度机制：
 
-- simple 档：只返回组件名称与组件编号；
-- standard 档：在 simple 基础上额外返回组件类型；
+- simple 档：返回编号、名称与组件类型；
+- standard 档：在 simple 基础上额外返回组件文本；
 - complex 档：在 standard 基础上额外返回父组件编号。
 
 当前实现不符合这条要求：
@@ -43,28 +43,28 @@
 
 | 详细等级 | 每个元素的字段 | 说明 |
 | --- | --- | --- |
-| simple | `id`、`name` | 只回答“有哪些组件、编号是多少” |
-| standard | `id`、`name`、`type` | 追加组件类型，便于分类与筛选 |
-| complex | `id`、`name`、`type`、`parent` | 追加父组件编号，便于还原层级 |
+| simple | `id`、`name`、`type` | 回答“有哪些组件、编号与类型” |
+| standard | `id`、`name`、`type`、`widget_text` | 追加组件文本 |
+| complex | `id`、`name`、`type`、`widget_text`、`parent` | 追加父组件编号，便于还原层级 |
 
 ### 1.3 应答示例
 
 simple：
 
 ```json
-{"result":"OK","widgets":[{"id":"1","name":"q2.1-button_dmi"},{"id":"2","name":"q2.1-secret"}]}
+{"result":"OK","widgets":[{"id":"1","name":"q2.1-1","type":"button"},{"id":"2","name":"q2.1-3","type":"text_input"}]}
 ```
 
 standard：
 
 ```json
-{"result":"OK","widgets":[{"id":"1","name":"q2.1-button_dmi","type":"button"},{"id":"2","name":"q2.1-secret","type":"text_input"}]}
+{"result":"OK","widgets":[{"id":"1","name":"q2.1-1","type":"button","widget_text":"DMI"},{"id":"2","name":"q2.1-3","type":"text_input","widget_text":""}]}
 ```
 
 complex：
 
 ```json
-{"result":"OK","widgets":[{"id":"1","name":"q2.1-button_dmi","type":"button","parent":"0"},{"id":"2","name":"q2.1-secret","type":"text_input","parent":"0"}]}
+{"result":"OK","widgets":[{"id":"1","name":"q2.1-1","type":"button","widget_text":"DMI","parent":"0"},{"id":"2","name":"q2.1-3","type":"text_input","widget_text":"","parent":"0"}]}
 ```
 
 ### 1.4 不再返回 count
@@ -89,7 +89,7 @@ complex：
 - 读取注册表快照 `list_id()`；
 - 遍历每一条记录；
 - 每个元素先写入 `id` 与 `name`；
-- 详细等级达到 standard 时写入 `type`；
+- 简单等级写入 `type`；达到 standard 时写入 `widget_text`；
 - 详细等级达到 complex 时写入 `parent`；
 - 用 `ok_response` 返回 `widgets` 数组；
 - 删除现有 simple 档的 `count` 分支。
@@ -124,7 +124,7 @@ complex：
 更新 `build_docs/interface.md` 第 3.2 节：
 
 - simple 返回 `id` 与 `name`；
-- standard 追加 `type`；
+- standard 追加 `widget_text`；
 - complex 追加 `parent`；
 - 删除“simple 返回 count”的表述。
 
@@ -162,8 +162,8 @@ complex：
 
 ### 4.1 正常分层
 
-1. simple：元素包含 `id` 与 `name`，不包含 `type` 与 `parent`；
-2. standard：元素包含 `id`、`name`、`type`，不包含 `parent`；
+1. simple：元素包含 `id`、`name` 与 `type`，不包含 `widget_text` 与 `parent`；
+2. standard：元素包含 `id`、`name`、`type`、`widget_text`，不包含 `parent`；
 3. complex：元素包含 `id`、`name`、`type`、`parent`。
 
 ### 4.2 字段取值

@@ -63,8 +63,8 @@
 
 - 请求类型：OBSERVATION；`target_id` 固定为 0。
 - 三个等级都返回 `widgets` 数组，元素按注册顺序排列。
-- simple：每项包含 `id` 与 `name`。
-- standard：在 simple 基础上追加 `type`。
+- simple：每项包含 `id`、`name` 与 `type`。
+- standard：在 simple 基础上追加 `widget_text`。
 - complex：在 standard 基础上追加 `parent`。
 - 不再返回 `count`；需要总数时读取数组长度。
 - 测试脚本用这个接口枚举全部目标编号；需要层级时使用 complex。
@@ -104,8 +104,8 @@
 
 | 详细等级 | 字段（按输出顺序） |
 | --- | --- |
-| simple | `result`、`widget_id`、`widget_name`、`widget_type`、`parent` |
-| standard | 在 simple 基础上追加 `widget_text` 与类型专属字段 |
+| simple | `result`、`widget_id`、`widget_name`、`widget_type`、`parent`、`widget_text` |
+| standard | 在 simple 基础上追加类型专属字段 |
 | complex | 在 standard 基础上追加 `enabled`、`visible`、`clicked`、`focused`、`changed` |
 
 - `widget_id` 与 `parent` 都是字符串形式的编号；根组件的 `parent` 为 `"0"`。

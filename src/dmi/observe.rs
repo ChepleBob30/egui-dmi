@@ -193,7 +193,7 @@ mod tests {
         assert!(simple.contains("\"widget_name\":\"case_status_button\""), "{simple}");
         assert!(simple.contains("\"widget_type\":\"button\""), "{simple}");
         assert!(simple.contains("\"parent\":\"0\""), "{simple}");
-        assert!(!simple.contains("\"widget_text\""), "{simple}");
+        assert!(simple.contains("\"widget_text\":\"状态检查\""), "{simple}");
         let standard = call_dmi(&format!(
             "{{\"request_type\":\"OBSERVATION\",\"interface\":\"check_widget_status\",\"target_id\":{},\"complexity\":\"standard\"}}",
             record.id.major
@@ -237,6 +237,7 @@ mod tests {
             check.id.major
         ));
         assert!(!simple.contains("\"checked\""), "{simple}");
+        assert!(simple.contains("\"widget_text\":\"勾选\""), "{simple}");
         let standard = call_dmi(&format!(
             "{{\"request_type\":\"OBSERVATION\",\"interface\":\"check_widget_status\",\"target_id\":{},\"complexity\":\"standard\"}}",
             check.id.major

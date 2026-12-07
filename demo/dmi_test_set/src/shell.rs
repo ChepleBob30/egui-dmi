@@ -52,19 +52,20 @@ impl TestShell {
         egui::Panel::top("dmi_test_header").show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.heading(title);
-                if self.show_end_button {
-                    ui.with_layout(
-                        egui::Layout::right_to_left(egui::Align::Center),
-                        |ui| {
-                            let update = DMIButton::new("结束作答")
-                                .dmi_name("end_answer")
-                                .show(ui);
-                            if update.clicked {
-                                self.finish(ui.ctx());
-                            }
-                        },
-                    );
-                }
+                ui.with_layout(
+                    egui::Layout::right_to_left(egui::Align::Center),
+                    |ui| {
+                        let (label, name) = if self.show_end_button {
+                            ("结束作答", "end_answer")
+                        } else {
+                            ("跳过题目", "skip_question")
+                        };
+                        let update = DMIButton::new(label).dmi_name(name).show(ui);
+                        if update.clicked {
+                            self.finish(ui.ctx());
+                        }
+                    },
+                );
             });
         });
     }
