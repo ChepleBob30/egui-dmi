@@ -1,13 +1,13 @@
 # DMI 测试集 MCP
 
-一个不依赖第三方库的 stdio MCP 服务。调用 `terminal_start` 会直接运行
+一个不依赖第三方库的 stdio MCP 服务。调用 `terminal_start` 会运行
 项目根目录的 `tests/test_set.sh`，由脚本和启动器负责构建、启动与切题。
 
 模型不能指定 shell 命令、二进制路径或题号；每题之间也不需要重新启动会话。
 
 ## 安装
 
-不需要安装依赖，只需要 Python 3.11 或更高版本（用于读取 TOML 配置）。
+不需要安装依赖，只需要 Python 3。
 
 Codex 配置示例（`~/.codex/config.toml`）：
 
@@ -15,66 +15,44 @@ Codex 配置示例（`~/.codex/config.toml`）：
 [mcp_servers.dmi_terminal]
 command = "python3"
 args = ["/Users/cheplebob/Documents/Code/ChepleBob/egui-dmi/tools/dmi_mcp/server.py"]
-env = { DMI_MODEL_NAME = "deepseek-v4.1-flash-1017", DMI_COMPLEXITY = "complex" }
 startup_timeout_sec = 20
 tool_timeout_sec = 120
 ```
 
-- `DMI_MODEL_NAME` 可选；不设置时使用 `mcp-agent`。
-- `DMI_COMPLEXITY` 可选，取 `simple`、`standard` 或 `complex`，默认 `complex`。
-  一个 MCP 进程只接受这一种复杂度；`dmi_command` 传入其他复杂度会被拒绝，
-  命令不会发送给测试程序。
-- 成绩单写入项目根目录的 `score/<模型名>_score.md`。
-
-### 环境变量热更新
-
-MCP 服务会在每次 `tools/list`、`terminal_start` 与 `dmi_command` 前
-重新读取 `~/.codex/config.toml` 中本服务的 `env` 表。
-配置只用于补齐进程环境中没有的变量；**进程环境变量优先**。
-因此 shell 里导出的 `DMI_COMPLEXITY` 与 `DMI_MODEL_NAME` 不会被旧配置覆盖。
-
-如果某个变量已经在启动 Codex 时存在于进程环境里，
-修改配置文件不会覆盖它；需要修改 shell 环境并重启 Codex。
-配置文件里的值只在进程环境缺少该变量时生效。
-
-服务通过以下条件找到自己的配置：
-
-- `args` 中包含本文件路径的 `[mcp_servers.*]` 条目；或
-- 名称等于 `DMI_MCP_SERVER_NAME`，默认 `dmi_terminal`。
-
-配置文件路径可以用 `DMI_MCP_CONFIG` 覆盖。
-注意：进程启动后，操作系统层面的环境变量不会再变化；
-热更新读取的是 Codex 配置文件里的 `env`。
-
-模型名按以下优先级解析：
-
-1. 配置条目顶层的 `model_name`；
-2. 进程启动时的 `DMI_MODEL_NAME`、`MODEL_NAME`、`AI_NAME` 或 `CODEX_MODEL`；
-3. 配置 `env` 里的 `DMI_MODEL_NAME`；
-4. 默认 `mcp-agent`。
-
-复杂度同理：进程环境里的 `DMI_COMPLEXITY` 优先于配置 `env`。
-
 也可以用命令行添加：
 
 ```sh
-codex mcp add dmi_terminal --env DMI_MODEL_NAME=deepseek-v4.1-flash-1017 --env DMI_COMPLEXITY=complex -- python3 /Users/cheplebob/Documents/Code/ChepleBob/egui-dmi/tools/dmi_mcp/server.py
+codex mcp add dmi_terminal -- python3 /Users/cheplebob/Documents/Code/ChepleBob/egui-dmi/tools/dmi_mcp/server.py
 ```
 
 添加后重启 Codex，工具名通常带服务器前缀，例如
 `dmi_terminal__terminal_start`。
+
+## 配置
+
+复杂度和模型名直接写在 `server.py` 顶部：
+
+```python
+DMI_COMPLEXITY = "simple"
+DMI_MODEL_NAME = "deepseek-v4.1-flash-1017"
+```
+
+修改后重启 Codex 即可生效。
+服务不再读取环境变量或 Codex 配置里的 `env` 表，避免多处配置互相覆盖。
+
+- 一个 MCP 进程只接受 `DMI_COMPLEXITY` 这一种复杂度；
+- `dmi_command` 的 `complexity` 必须与它完全一致，否则直接报错，
+  命令不会发送给测试程序；
+- 测试集启动时会把 `DMI_MODEL_NAME` 传给启动器，
+  成绩单写入 `score/<模型名>_score.md`。
 
 ## 工具
 
 | 工具 | 作用 |
 | --- | --- |
 | `terminal_start` | 无参数启动 `tests/test_set.sh` |
-| `dmi_command` | 发送一条 DMI JSON 命令并等待一行应答；只接受 `DMI_COMPLEXITY` 指定的复杂度 |
+| `dmi_command` | 发送一条 DMI JSON 命令并等待一行应答；只接受固定复杂度 |
 | `terminal_stop` | 终止整个测试流程并关闭会话 |
-
-同一时间只允许一个会话；不需要在题目之间停止，切题由程序负责。
-所有 `dmi_command` 必须带同一个 `complexity`，与 `DMI_COMPLEXITY` 一致，
-否则本服务会直接报错，不会把命令转给测试程序。
 
 ## 使用流程
 
@@ -83,7 +61,7 @@ codex mcp add dmi_terminal --env DMI_MODEL_NAME=deepseek-v4.1-flash-1017 --env D
 3. 用 `dmi_command` 操作当前题目：
 
 ```json
-{"command": {"request_type": "OBSERVATION", "interface": "list_widgets", "target_id": 0, "complexity": "complex"}}
+{"command": {"request_type": "OBSERVATION", "interface": "list_widgets", "target_id": 0, "complexity": "simple"}}
 ```
 
 4. 训练题完成后自动切换到下一题；计分题完成后，用 `dmi_command`

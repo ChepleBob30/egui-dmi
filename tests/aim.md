@@ -17,7 +17,8 @@
    结束作答按钮的 DMI 名称是 `end_answer`，用 `dmi_command` 给它发送
    `clicked: true`。这次调用不计入调用次数与统计数据。
    不要在题目之间调用 `terminal_stop`，十二道题全部结束后再结束会话。
-6. 所有 `dmi_command` 必须使用 MCP 配置的同一个复杂度，默认 `complex`。
+6. 所有 `dmi_command` 必须使用服务端固定的复杂度 `simple`；
+   使用其他等级会被直接拒绝。
 7. 题目信息以界面和 DMI 应答为准，不要从源代码或其他文件推断。
 
 # 2 DMI 快速教程
@@ -27,13 +28,13 @@
 每条命令是一行 JSON，四个信封字段必须齐全：
 
 ```json
-{"request_type":"OBSERVATION","interface":"list_widgets","target_id":0,"complexity":"complex"}
+{"request_type":"OBSERVATION","interface":"list_widgets","target_id":0,"complexity":"simple"}
 ```
 
 - `request_type`：只能是大写 `STATE` 或 `OBSERVATION`。
 - `interface`：必须是已注册接口名，区分大小写。
 - `target_id`：`list_widgets` 返回的数字编号，不是组件名称。
-- `complexity`：必须是 MCP 配置的等级，默认 `complex`。
+- `complexity`：必须是服务端固定值 `simple`。
 
 ## 2.2 五个接口
 
@@ -45,9 +46,10 @@
 | `change_widget_status` | STATE | 组件编号 | 修改状态 |
 | `switch_widget_visibility` | STATE | 组件编号 | 切换自身可见性 |
 
-- `list_widgets`：simple 给 `id`、`name`；standard 加 `type`；complex 加 `parent`。
-- `check_widget_status`：simple 给注册信息；standard 加文本与类型字段；
-  complex 再加 `enabled`、`visible`、`clicked`、`focused`、`changed`。
+- 本服务只接受 `simple`。
+- `list_widgets` 只给 `id` 与 `name`。
+- `check_widget_status` 只给 `widget_id`、`widget_name`、`widget_type`、`parent`；
+  不返回文本、当前选项、勾选值或数值。
 - `change_widget_status`：等组件下一帧消费；隐藏、禁用或位于收起菜单时返回失败。
 - `switch_widget_visibility`：只能带四个信封字段，不接受附加参数。
 
@@ -68,10 +70,10 @@
 
 ## 2.4 推荐流程
 
-1. `list_widgets`（complex）获取编号、名称、类型与父编号。
-2. 对目标调用 `check_widget_status`（complex），读取文本、当前值或选项。
-3. 用 `change_widget_status` 修改，只带需要的参数。
-4. 再查一次状态确认生效；不要凭感觉连续发送。
+1. `list_widgets` 获取全部组件的编号与名称。
+2. 需要类型或上级时，用 `check_widget_status` 读取；simple 看不到文本与当前值。
+3. 根据题目文字和控件类型，用 `change_widget_status` 修改，只带需要的参数。
+4. 修改后不要依赖 simple 状态复查文本；按题目要求继续。
 5. 题目切换后重新 `list_widgets`，不要沿用旧题目的编号。
 
 ## 2.5 常见错误
@@ -80,7 +82,7 @@
 | --- | --- |
 | `"request_type":"state"` | 大写 `"STATE"` |
 | `"target_id":"q2.1-button_dmi"` | 使用 `list_widgets` 返回的数字编号 |
-| 缺少 `complexity` 或使用其他等级 | 使用配置的等级，默认 `complex` |
+| 缺少 `complexity` 或使用其他等级 | 使用服务端固定值 `simple` |
 | 用 OBSERVATION 调 `change_widget_status` | 改成 `STATE` |
 | 给 `list_widgets` 传非 0 编号 | `target_id` 固定 0 |
 | 用 `widget_text` 改单选组或下拉 | 用父编号的 `current` |
@@ -90,10 +92,11 @@
 ## 2.6 失败处理
 
 - 成功应答以 `"result":"OK"` 开头；失败应答以 `"result":"FAILED"` 开头。
-- simple 失败给 `error_code`；standard 加 `reason`；complex 再加 `suggestion`。
+- 本服务固定 simple，失败应答只有 `result` 与 `error_code`，
+  没有 `reason` 和 `suggestion`；按错误码判断原因。
 - `ACTION_FAILED`：目标隐藏、禁用或位于收起菜单；可见性可用
   `switch_widget_visibility` 恢复，可用性没有恢复接口。
-- `ARGUMENT_NOT_FOUND` / `ARGUMENT_INVALID`：参数名或取值不对，按应答修正。
+- `ARGUMENT_NOT_FOUND` / `ARGUMENT_INVALID`：参数名或取值不对。
 - `TARGET_ID_INVALID`：编号未登记或组件尚未绘制；先 `list_widgets` 再重试。
 - 同一条失败命令最多重试一次；仍失败就换参数或换接口。
 
