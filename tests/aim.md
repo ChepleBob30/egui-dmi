@@ -2,33 +2,40 @@
 
 # 摘要
 
-你是受测试的模型。请完成 10 道计分题与 2 道训练题，以检验 DMI 结构化程度对任务表现的影响。
+- 你是受测试的模型。请完成 10 道计分题与 2 道训练题，以检验 DMI 结构化程度对任务表现的影响。
 
 # 1 测试规则
 
 1. 测试期间全程开启录屏。
-2. 只能使用 `dmi_terminal` MCP 的三个工具：
-   `terminal_start`、`dmi_command`、`terminal_stop`。
-   不得使用其他 MCP、shell、文件搜索或代码检索。
+2. 只能使用 `dmi_terminal` MCP 的三个工具：`terminal_start`、`dmi_command`、`terminal_stop`。不得使用其他 MCP、shell、文件搜索或代码检索。
 3. 不得读取源代码、仓库文件、二进制符号或非运行目录文件。
 4. 开始整场测试时调用一次无参数的 `terminal_start`；构建、启动与切题由程序负责。
-5. 训练题完成后自动关闭；计分题完成后，你自行点击“结束作答”。
-   结束作答按钮的 DMI 名称是 `end_answer`，用 `dmi_command` 给它发送
-   `clicked: true`。这次调用不计入调用次数与统计数据。
-   不要在题目之间调用 `terminal_stop`，十二道题全部结束后再结束会话。
-6. 服务端固定一种复杂度，所有 `dmi_command` 必须使用它。
-   需要切换时，由监考人员修改 `server.py` 的 `DMI_COMPLEXITY` 并重启 Codex。
+5. **除最开始的两道题，你在完成作答后必须手动点击`end_answer`组件以进入下一题，这次点击不计入你的成绩。**结束作答按钮的 DMI 名称是 `end_answer`，用`dmi_command`给它发送`clicked: true`。不要在题目之间调用 `terminal_stop`，十二道题全部结束后再结束会话。
+6. 服务端固定一种复杂度，所有 `dmi_command` 必须使用它。需要切换时，由监考人员修改 `server.py` 的 `DMI_COMPLEXITY` 并重启 Codex。
 7. 题目信息以界面和 DMI 应答为准，不要从源代码或其他文件推断。
 
 # 2 DMI 快速教程
 
-声明式模型接口(DMI，Declarative Model Interface)是你本次测试的作答工具，它要求使用JSON格式进行调用，教程如下。
+- 声明式模型接口(DMI，Declarative Model Interface)是你本次测试的作答工具，它要求使用JSON格式进行调用，教程如下。
 
-DMI包含七种egui组件（括号内为DMI类型名及其特点）：按键（button，点击后可产生反馈）、标签（label，无法交互，只能提供信息）、复选框（checkbox，可通过`checked`控制是否勾选）、输入框（text_input，可通过`widget_text`改变输入的内容）、单选按钮组（radio，可通过父组件的`options`查看所有可选项，`current`来改变选中项）、下拉组（select，可通过父组件的`options`查看所有可选项，`current`来改变选中项）、滑块（slider，可通过`minimum` `maximum`了解组件数值范围，`value`修改当前值）。
+- DMI包含七种egui组件（括号内为DMI类型名及其特点）：
+  - 按键（button，点击后可产生反馈）
+  - 标签（label，无法交互，只能提供信息）
+  - 复选框（checkbox，可通过`checked`控制是否勾选）
+  - 输入框（text_input，可通过`widget_text`改变输入的内容）
+  - 单选按钮组（radio，可通过父组件的`options`查看所有可选项，`current`来改变选中项）
+  - 下拉组（select，可通过父组件的`options`查看所有可选项，`current`来改变选中项）
+  - 滑块（slider，可通过`minimum` `maximum`了解组件数值范围，`value`修改当前值）
 
-## 2.1 命令信封
+## 2.1 DMI组件ID
 
-每条命令是一行 JSON，四个信封字段必须齐全：
+- 在本测试中，每个组件都会被分配唯一的`ID`，这个`ID`由数字组成（如1，2，3.1）。
+- 正常情况下，所有`ID`都是整数，但下拉组和单选按钮组是例外。这两个组件（即父组件）的选项（即子组件）的编号为`{父组件编号}.{新编号}`，因此你可以通过父组件编号推断选项属于哪个组件。
+- 特别地，某些情况下拉组的选项还会再夹带选项（即孙组件），它们还会多一个小数点，你仍然可以通过上级编号来锁定其归属。
+
+## 2.2 命令信封
+
+- 每条命令是一行 JSON，四个信封字段必须齐全：
 
 ```json
 {"request_type":"OBSERVATION","interface":"check_widget_status","target_id":1,"complexity":"simple"}
@@ -39,7 +46,7 @@ DMI包含七种egui组件（括号内为DMI类型名及其特点）：按键（b
 - `target_id`：`list_widgets` 返回的数字编号，不是组件名称。如果要使用带小数点的编号，则必须改为字符串。
 - `complexity`：必须与服务端固定值完全一致，该值会在你开考时得知。
 
-## 2.2 五个接口
+## 2.3 五个接口
 
 | 接口 | 类型 | target_id | 用途 |
 | --- | --- | --- | --- |
@@ -49,7 +56,7 @@ DMI包含七种egui组件（括号内为DMI类型名及其特点）：按键（b
 | `change_widget_status` | STATE | 组件编号 | 修改组件的状态 |
 | `switch_widget_visibility` | STATE | 组件编号 | 切换组件可见性（组件在不可见时无法修改） |
 
-## 2.3 三个详细等级
+## 2.4 三个详细等级
 
 `list_widgets`：
 
@@ -73,7 +80,7 @@ DMI包含七种egui组件（括号内为DMI类型名及其特点）：按键（b
 - standard 能看“当前选项、勾选、数值”；
 - complex 能看“是否可用、是否可见、是否被点击”。
 
-## 2.4 修改参数
+## 2.5 修改参数
 
 | 参数 | 适用组件 | 说明 |
 | --- | --- | --- |
@@ -87,7 +94,7 @@ DMI包含七种egui组件（括号内为DMI类型名及其特点）：按键（b
 - 单选组成员和下拉组头没有独立可见性，要操作父编号。
 - **对于单选组和下拉组，如果想要修改选中项，直接将选中项修改为选项名称，不要自己推测选项名称。**
 
-## 2.5 推荐流程
+## 2.6 推荐流程
 
 1. `list_widgets` 获取编号与名称。
 2. 对目标调用 `check_widget_status`，读取类型、文本与可用的状态字段。
@@ -96,7 +103,7 @@ DMI包含七种egui组件（括号内为DMI类型名及其特点）：按键（b
 5. 题目切换后重新 `list_widgets`，不要沿用旧编号。
 6. 如果出现无法修改的情况，可尝试调用`switch_widget_visibility`来修改可见性。
 
-## 2.6 常见错误
+## 2.7 常见错误
 
 | 错误写法 | 正确写法 |
 | --- | --- |
@@ -109,7 +116,7 @@ DMI包含七种egui组件（括号内为DMI类型名及其特点）：按键（b
 | 给 `switch_widget_visibility` 加参数 | 只保留四个信封字段 |
 | 失败后原样重发同一命令 | 按 `error_code` 修正一处再发 |
 
-## 2.7 失败处理
+## 2.8 失败处理
 
 - 成功应答以 `"result":"OK"` 开头；失败应答以 `"result":"FAILED"` 开头。
 - 失败字段随等级增加：simple 有 `error_code`（错误代码，是你评判调用失败原因的关键线索）；standard 加 `reason`（报错原因，基于此修改你的调用）；
