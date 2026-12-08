@@ -188,7 +188,9 @@ fn main() -> eframe::Result {
         }
     };
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([600.0, 450.0]),
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([600.0, 450.0])
+            .with_always_on_top(),
         ..Default::default()
     };
     eframe::run_native(

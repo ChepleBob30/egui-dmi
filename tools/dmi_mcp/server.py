@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Deque, Optional
 
 SERVER_NAME = "dmi-terminal"
-SERVER_VERSION = "4.0.0"
+SERVER_VERSION = "4.1.0"
 DEFAULT_PROTOCOL = "2024-11-05"
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -56,6 +56,7 @@ class TerminalSession:
             start_new_session=True,
         )
         self.lines: Deque[str] = deque()
+        self.stderr_lines: Deque[str] = deque(maxlen=40)
         self.condition = threading.Condition()
         self.closed = False
         threading.Thread(target=self._read_stdout, daemon=True).start()
@@ -73,10 +74,14 @@ class TerminalSession:
             self.condition.notify_all()
 
     def _read_stderr(self) -> None:
-        """读取标准错误并转发到本服务的标准错误。"""
+        """读取标准错误，缓存最近若干行并转发。"""
         assert self.proc.stderr is not None
         for line in self.proc.stderr:
-            log("[child stderr] " + line.rstrip("\n"))
+            text = line.rstrip("\n")
+            with self.condition:
+                self.stderr_lines.append(text)
+                self.condition.notify_all()
+            log("[child stderr] " + text)
 
     def running(self) -> bool:
         """进程是否仍在运行。 / Whether the process is still running."""
@@ -102,6 +107,12 @@ class TerminalSession:
                     return None
                 self.condition.wait(remaining)
             return self.lines.popleft()
+
+    def recent_stderr(self) -> str:
+        """最近的标准错误，用于诊断。 / Recent stderr for diagnostics."""
+        with self.condition:
+            items = list(self.stderr_lines)[-10:]
+        return "\n".join(items)
 
     def stop(self) -> None:
         """终止整个进程组并清理管道。 / Stops the process group and pipes."""
@@ -143,10 +154,40 @@ def tool_terminal_start(arguments: dict[str, Any]) -> str:
     environment["DMI_MODEL_NAME"] = DMI_MODEL_NAME
     environment["DMI_COMPLEXITY"] = DMI_COMPLEXITY
     environment.setdefault("DMI_SCORE_DIR", str(PROJECT_ROOT / "score"))
+    ready_file = PROJECT_ROOT / "logs/test_set_ready"
+    try:
+        ready_file.unlink()
+    except FileNotFoundError:
+        pass
     SESSION = TerminalSession(["/bin/sh", str(script)], PROJECT_ROOT, environment)
+    deadline = time.monotonic() + 120.0
+    while time.monotonic() < deadline:
+        if ready_file.is_file():
+            break
+        if not SESSION.running():
+            raise RuntimeError("tests/test_set.sh exited before becoming ready")
+        time.sleep(0.1)
+    else:
+        raise RuntimeError("tests/test_set.sh did not become ready within 120 seconds")
+    # 用 greet 确认第一道题确实在读取命令并刷新界面。
+    # Use greet to confirm the first question is reading and drawing.
+    greet = (
+        '{"request_type":"OBSERVATION","interface":"greet",'
+        '"target_id":0,"complexity":"' + DMI_COMPLEXITY + '"}'
+    )
+    SESSION.send(greet)
+    reply = SESSION.read(60.0)
+    if reply is None:
+        detail = SESSION.recent_stderr()
+        SESSION.stop()
+        SESSION = None
+        raise RuntimeError(
+            "the first question did not answer greet within 60 seconds; "
+            f"recent stderr:\n{detail}"
+        )
     return (
         f"started tests/test_set.sh pid={SESSION.proc.pid} "
-        f"model={DMI_MODEL_NAME} complexity={DMI_COMPLEXITY}"
+        f"model={DMI_MODEL_NAME} complexity={DMI_COMPLEXITY} version={SERVER_VERSION}"
     )
 
 
@@ -189,11 +230,16 @@ def tool_dmi_command(arguments: dict[str, Any]) -> str:
     """发送一条 DMI JSON 命令并等待一行应答。"""
     session = require_session()
     line = validate_command(arguments.get("command"))
-    timeout_ms = int(arguments.get("timeout_ms", 15000))
+    timeout_ms = int(arguments.get("timeout_ms", 60000))
     session.send(line)
     reply = session.read(timeout_ms / 1000.0)
     if reply is None:
-        return "(timeout waiting for a response)"
+        state = "running" if session.running() else "exited"
+        detail = session.recent_stderr()
+        raise RuntimeError(
+            f"timeout after {timeout_ms} ms; process state={state}; "
+            f"recent stderr:\n{detail}"
+        )
     return reply
 
 
@@ -224,7 +270,7 @@ TOOLS = [
                     "type": ["object", "string"],
                     "description": "DMI command object or a complete JSON string.",
                 },
-                "timeout_ms": {"type": "integer", "default": 15000},
+                "timeout_ms": {"type": "integer", "default": 60000},
             },
             "required": ["command"],
         },

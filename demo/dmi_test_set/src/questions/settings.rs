@@ -110,6 +110,7 @@ impl TestQuestion for SettingsQuestion {
                         &mut self.appearance_name,
                         &self.appearance_options,
                     )
+                    .individual_ids()
                     .dmi_name("q2.5-5")
                     .individual_ids()
                     .show(ui);
@@ -119,6 +120,7 @@ impl TestQuestion for SettingsQuestion {
                         &mut self.operation_name,
                         &self.operation_options,
                     )
+                    .individual_ids()
                     .dmi_name("q2.5-6")
                     .show(ui);
                 });

@@ -22,6 +22,11 @@ if command -v strip >/dev/null 2>&1; then
     strip "$RUN_DIR/dmi-test-set" 2>/dev/null || true
 fi
 
+# 构建与运行目录准备完成后写入就绪标记，供 MCP 等待。
+READY_FILE="$ROOT/logs/test_set_ready"
+rm -f "$READY_FILE"
+: > "$READY_FILE"
+
 # 启动器会询问模型名，依次运行十二道题，最后生成成绩单。
 if ! (
     cd "$RUN_DIR"

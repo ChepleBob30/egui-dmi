@@ -262,6 +262,7 @@ impl RestaurantTraining {
     ) {
         ui.label(format!("{label}　"));
         let _ = DMISelect::new(label, value, options)
+            .individual_ids()
             .dmi_name(name)
             .show(ui);
     }

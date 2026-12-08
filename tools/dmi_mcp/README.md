@@ -71,8 +71,10 @@ DMI_MODEL_NAME = "deepseek-v4.1-flash-1017"
 6. 十二道题全部结束后，成绩单写入 `score/`。
 7. 调用 `terminal_stop` 结束会话。
 
-`dmi_command` 的超时默认为 15 秒；切换题目或构建期间可能暂时没有应答，
-可以稍后重试或增大 `timeout_ms`。
+`dmi_command` 的超时默认为 60 秒。
+`terminal_start` 会等待 `tests/test_set.sh` 完成构建、写入就绪标记，
+并收到首题对 `greet` 的应答后才返回，因此启动后可以立即发送第一条命令。
+如果首题在 60 秒内没有应答，工具会返回最近的标准错误，便于定位问题。
 
 ## 直接启动服务
 

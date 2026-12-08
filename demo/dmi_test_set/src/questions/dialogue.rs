@@ -12,7 +12,7 @@ static ADDRESS: &str = "2001:0db8:85a3:8d3c:1319:8a2e:0370:7348";
 /// 客户端信息。 / Client information.
 static CLIENT_INFO: &str = "服务端版本：v0.1.0\n客户端版本：v0.2.0\n设备信息：portable-pro\n系统版本：15.4";
 /// 用户列表。 / User list.
-static USERS: [&str; 6] = ["Amy", "Bob", "Chris", "Danny", "Alex", "Boris"];
+static USERS: [&str; 5] = ["Bob", "Chris", "Danny", "Alex", "Boris"];
 /// 对方依次提出的四个问题。 / The four questions asked in order.
 static QUESTIONS: [&str; 4] = [
     "你好，你知道我们的服务器地址吗？",
@@ -172,7 +172,6 @@ impl TestQuestion for DialogueQuestion {
                             .dmi_name("q2.6-7")
                             .show(ui);
                     }
-                    DMILabel::caption("用户：Amy、Bob、Chris、Danny、Alex、Boris").show(ui);
                     ui.horizontal(|ui| {
                         ui.label("查找　");
                         let _ = DMITextInput::new(&mut self.search_text)

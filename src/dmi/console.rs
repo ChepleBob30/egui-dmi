@@ -134,14 +134,20 @@ fn console_loop(shared: Arc<ConsoleShared>, ctx: Context) {
             continue;
         };
         let (sender, receiver) = mpsc::channel();
-        {
-            let mut inbox = shared
-                .inbox
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            inbox.push((command.clone(), sender));
+        // 观察类命令不依赖界面帧，窗口被遮挡时也能立即应答。
+        // Observation commands reply immediately even when the window is occluded.
+        if call::requires_frame(&command) {
+            {
+                let mut inbox = shared
+                    .inbox
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                inbox.push((command.clone(), sender));
+            }
+            ctx.request_repaint();
+        } else {
+            call::execute(&command, sender);
         }
-        ctx.request_repaint();
         let response = wait_outcome(&receiver, shared.timeout_seconds);
         {
             let mut log = shared

@@ -84,6 +84,7 @@ impl TestQuestion for BasicQuestion {
                         &mut self.choice_select,
                         &self.select_options,
                     )
+                    .individual_ids()
                     .dmi_name("q2.1-5")
                     .show(ui);
                 });

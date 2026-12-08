@@ -306,6 +306,18 @@ fn respond(parsed: &DMICommand) -> String {
     }
 }
 
+/// 命令是否必须等界面下一帧处理。 / Whether a command must wait for a frame.
+/// 只有 change_widget_status 的 STATE 请求需要跨帧。
+pub fn requires_frame(command: &str) -> bool {
+    match parse_command(command) {
+        Ok(parsed) => {
+            parsed.interface == "change_widget_status"
+                && parsed.request_type == DMIRequestType::State
+        }
+        Err(_) => false,
+    }
+}
+
 /// 带回执通道的执行入口：控制台线程用它投递命令。
 /// Channel-aware entry used by the console reader thread.
 /// 只有 change_widget_status 需要跨帧等待，其余命令当帧应答并立即送回。
@@ -436,5 +448,20 @@ mod tests {
         assert_eq!(parse_target_id(&Value::String("1.2.3.4.5.6".to_owned())), None);
         assert_eq!(parse_target_id(&serde_json::from_str::<Value>("-1").unwrap()), None);
         assert_eq!(parse_target_id(&Value::String("abc".to_owned())), None);
+    }
+
+    /// 只有 change_widget_status 的 STATE 请求需要界面帧。
+    /// Only change_widget_status STATE requests wait for a frame.
+    #[test]
+    fn frame_requirement_matches_interface() {
+        assert!(requires_frame(
+            "{\"request_type\":\"STATE\",\"interface\":\"change_widget_status\",\"target_id\":1,\"complexity\":\"simple\"}"
+        ));
+        assert!(!requires_frame(
+            "{\"request_type\":\"OBSERVATION\",\"interface\":\"list_widgets\",\"target_id\":0,\"complexity\":\"simple\"}"
+        ));
+        assert!(!requires_frame(
+            "{\"request_type\":\"OBSERVATION\",\"interface\":\"change_widget_status\",\"target_id\":1,\"complexity\":\"simple\"}"
+        ));
     }
 }
