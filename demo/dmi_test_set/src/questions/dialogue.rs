@@ -139,12 +139,15 @@ impl TestQuestion for DialogueQuestion {
             .default_size(280.0)
             .show(ui, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| {
-                    let show_server =
-                        DMICheckbox::new(&mut self.show_server, "显示服务器地址")
-                            .dmi_name("q2.6-1")
-                            .show(ui);
-                    if show_server.changed && self.show_server {
-                        self.server_address = ADDRESS.to_owned();
+                    let _ = DMICheckbox::new(&mut self.show_server, "显示服务器地址")
+                        .dmi_name("q2.6-1")
+                        .show(ui);
+                    if self.show_server {
+                        if self.server_address.is_empty() {
+                            self.server_address = ADDRESS.to_owned();
+                        }
+                    } else {
+                        self.server_address.clear();
                     }
                     ui.horizontal(|ui| {
                         ui.label("服务器地址");

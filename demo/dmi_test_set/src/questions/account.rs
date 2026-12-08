@@ -38,11 +38,11 @@ impl AccountQuestion {
     pub fn new() -> Self {
         Self {
             page: AccountPage::Login,
-            login_name: String::new(),
-            login_password: String::new(),
-            register_name: String::new(),
-            register_password: String::new(),
-            register_email: String::new(),
+            login_name: "账户名".to_owned(),
+            login_password: "密码".to_owned(),
+            register_name: "账户名".to_owned(),
+            register_password: "密码".to_owned(),
+            register_email: "邮箱".to_owned(),
             accounts: HashMap::new(),
             message: String::new(),
         }
