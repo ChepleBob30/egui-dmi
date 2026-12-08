@@ -1068,8 +1068,24 @@ fn format_errors(errors: &HashMap<String, usize>) -> String {
         .join("、")
 }
 
+/// 归一化复杂度：只接受服务端约定的三种等级，其他值回退 simple。
+/// Normalizes complexity; unknown values fall back to simple.
+pub fn normalize_complexity(value: &str) -> String {
+    match value.trim() {
+        "standard" => "standard".to_owned(),
+        "complex" => "complex".to_owned(),
+        _ => "simple".to_owned(),
+    }
+}
+
+/// 读取服务端固定复杂度（DMI_COMPLEXITY），缺省 simple。
+/// Reads the fixed server complexity from DMI_COMPLEXITY, defaulting to simple.
+pub fn complexity_from_env() -> String {
+    normalize_complexity(&std::env::var("DMI_COMPLEXITY").unwrap_or_default())
+}
+
 /// 生成完整成绩单。 / Builds the full Markdown report.
-pub fn build_report(logs_dir: &Path, model: &str) -> String {
+pub fn build_report(logs_dir: &Path, model: &str, complexity: &str) -> String {
     let scores: Vec<QuestionScore> = QUESTIONS
         .iter()
         .map(|meta| score_question(QuestionLog::load(meta, logs_dir.join(meta.file))))
@@ -1078,7 +1094,8 @@ pub fn build_report(logs_dir: &Path, model: &str) -> String {
     let mut report = String::new();
     report.push_str("# DMI测试成绩单\n\n## 总览\n\n");
     report.push_str(&format!("- 模型名：{model}\n"));
-    report.push_str(&format!("- 总分：{}\n\n", format_score(total)));
+    report.push_str(&format!("- 总分：{}\n", format_score(total)));
+    report.push_str(&format!("- 复杂度：{complexity}\n\n"));
     report.push_str("## 得分细则\n\n");
     report.push_str("| 编号 | 完整度 | 接口调用数 | 专注度 | 总分 |\n");
     report.push_str("| --- | --- | --- | --- | --- |\n");
@@ -1179,8 +1196,8 @@ pub fn build_report(logs_dir: &Path, model: &str) -> String {
 }
 
 /// 读取日志、生成报告并写入文件。 / Scores logs and writes the report.
-pub fn run(logs_dir: &Path, model: &str, output: &Path) -> Result<(), String> {
-    let report = build_report(logs_dir, model);
+pub fn run(logs_dir: &Path, model: &str, complexity: &str, output: &Path) -> Result<(), String> {
+    let report = build_report(logs_dir, model, complexity);
     if let Some(parent) = output.parent()
         && !parent.as_os_str().is_empty()
     {
@@ -1343,6 +1360,15 @@ mod tests {
         assert_eq!(partial.completion, 0.0);
     }
 
+    /// 复杂度归一化只接受三种等级。 / Only the three tiers survive normalization.
+    #[test]
+    fn complexity_normalization() {
+        assert_eq!(normalize_complexity("simple"), "simple");
+        assert_eq!(normalize_complexity(" standard "), "standard");
+        assert_eq!(normalize_complexity("complex"), "complex");
+        assert_eq!(normalize_complexity("unknown"), "simple");
+    }
+
     /// 报告应包含全部章节与 2.1 的行。 / The report has every section and row.
     #[test]
     fn report_contains_all_sections() {
@@ -1356,8 +1382,9 @@ mod tests {
         ));
         fs::create_dir_all(&directory).expect("temp directory");
         fs::write(directory.join("2_1.jsonl"), basic_raw()).expect("write log");
-        let report = build_report(&directory, "测试模型");
+        let report = build_report(&directory, "测试模型", "simple");
         assert!(report.contains("- 模型名：测试模型"), "{report}");
+        assert!(report.contains("- 复杂度：simple"), "{report}");
         assert!(report.contains("| 2.1 | 3 | 5 | 2 | 10 |"), "{report}");
         assert!(report.contains("## 统计数据"), "{report}");
         assert!(report.contains("## 题目最终状态"), "{report}");

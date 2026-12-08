@@ -51,14 +51,21 @@ pub fn run(logs_dir: PathBuf) -> Result<(), String> {
         .map(PathBuf::from)
         .unwrap_or_else(|| root.join("score"));
     fs::create_dir_all(&score_dir).map_err(|error| format!("无法创建成绩目录：{error}"))?;
-    let output = score_dir.join(format!("{safe_name}_score.md"));
-    scoring::run(&logs_dir, &model, &output)?;
+    let complexity = scoring::complexity_from_env();
+    let output = score_dir.join(score_file_name(&safe_name, &complexity));
+    scoring::run(&logs_dir, &model, &complexity, &output)?;
     eprintln!("成绩单：{}", output.display());
     if failed.is_empty() {
         Ok(())
     } else {
         Err(format!("以下题目异常退出：{}", failed.join("、")))
     }
+}
+
+/// 成绩单文件名：<模型名>_score(<复杂度>).md。
+/// Score file name: <model>_score(<complexity>).md.
+fn score_file_name(safe_name: &str, complexity: &str) -> String {
+    format!("{safe_name}_score({complexity}).md")
 }
 
 /// 在终端询问模型名。 / Asks for the model name in the terminal.
@@ -123,5 +130,17 @@ fn sanitize(name: &str) -> String {
         "unknown-model".to_owned()
     } else {
         text
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 文件名需要带上复杂度的括号后缀。 / The name carries the complexity suffix.
+    #[test]
+    fn score_file_name_includes_complexity() {
+        assert_eq!(score_file_name("ds", "simple"), "ds_score(simple).md");
+        assert_eq!(score_file_name("model-x", "complex"), "model-x_score(complex).md");
     }
 }

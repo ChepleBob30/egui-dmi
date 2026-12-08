@@ -92,7 +92,7 @@ impl eframe::App for TestApp {
 /// 打印命令行用法与题目清单。 / Prints usage and the question list.
 fn print_help() {
     eprintln!("用法一：dmi-test-set --launch --logs <日志目录>");
-    eprintln!("用法二：dmi-test-set --score --logs <日志目录> --model <模型名> --output <成绩单>");
+    eprintln!("用法二：dmi-test-set --score --logs <日志目录> --model <模型名> [--complexity <复杂度>] --output <成绩单>");
     eprintln!("用法三：dmi-test-set --question <题号> [--log <日志路径>]");
     eprintln!("题号：2.0.1、2.0.2、2.1、2.2、2.3、2.4、2.5、2.6、2.7、2.8、2.9、2.10");
     eprintln!("示例：dmi-test-set --question 2.1 --log logs/dmi.jsonl");
@@ -138,9 +138,14 @@ fn main() -> eframe::Result {
                 print_help();
                 std::process::exit(2);
             };
+            let complexity = match flag_value(&raw_arguments, "--complexity") {
+                Some(value) => scoring::normalize_complexity(&value),
+                None => scoring::complexity_from_env(),
+            };
             if let Err(error) = scoring::run(
                 PathBuf::from(logs).as_path(),
                 &model,
+                &complexity,
                 PathBuf::from(output).as_path(),
             ) {
                 eprintln!("{error}");

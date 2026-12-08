@@ -44,7 +44,7 @@ DMI_MODEL_NAME = "deepseek-v4.1-flash-1017"
 - `dmi_command` 的 `complexity` 必须与它完全一致，否则直接报错，
   命令不会发送给测试程序；
 - 测试集启动时会把 `DMI_MODEL_NAME` 传给启动器，
-  成绩单写入 `score/<模型名>_score.md`。
+  成绩单写入 `score/<模型名>_score(<复杂度>).md`。
 
 ## 工具
 
