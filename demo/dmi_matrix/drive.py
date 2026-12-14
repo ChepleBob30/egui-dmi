@@ -54,12 +54,12 @@ PARAMS = ["widget_id", "widget_name", "widget_type", "parent", "widget_text",
 
 # 各输出字段首次出现的详细等级。
 FIELD_TIER = {"widget_id": 0, "widget_name": 0, "widget_type": 0, "parent": 0,
-              "widget_text": 1, "checked": 1, "selected": 1, "current": 1,
+              "widget_text": 0, "checked": 1, "selected": 1, "current": 1,
               "options": 1, "value": 1, "minimum": 1, "maximum": 1,
               "enabled": 2, "clicked": 2, "focused": 2, "changed": 2,
               "visible": 2}
 
-# 每种形态在 standard 档应出现的类型专属字段集合（widget_text 另计）。
+# 每种形态在 standard 档应出现的类型专属字段集合（widget_text 在 simple 已出现）。
 STD_FIELDS = {"button": set(), "label": set(), "field": set(),
               "checkbox": {"checked"}, "radio": {"selected"}, "member": set(),
               "group": {"current", "options"}, "select": {"current", "options"},
@@ -112,9 +112,9 @@ class Driver:
         if resp.get("result") != "OK":
             self.fail({"check": target, "tier": tier}, resp, {"result": "OK"})
         level = TIER_INDEX[tier]
-        want = {"result", "widget_id", "widget_name", "widget_type", "parent"}
+        want = {"result", "widget_id", "widget_name", "widget_type", "parent",
+                "widget_text"}
         if level >= 1:
-            want.add("widget_text")
             want |= STD_FIELDS[rec["cls"]]
         if level >= 2:
             want |= {"enabled", "visible", "clicked", "focused", "changed"}
@@ -188,13 +188,13 @@ class Driver:
                               {"widget_text": "复选已变更"})
             if cls == "member":
                 grp = self.check(targets["matrix_group"]["id"], "standard")
-                text = name[len("matrix_group_"):]
+                text = base_text
                 if grp.get("current") != text:
                     self.fail({"effect": "member clicked", "expect text": text},
                               grp.get("current"), text)
             if cls == "option":
                 top = "matrix_flat" if name.startswith("matrix_flat_") else "matrix_grouped"
-                text = name.rsplit("_", 1)[-1]
+                text = base_text
                 sel = self.check(targets[top]["id"], "standard")
                 if sel.get("current") != text:
                     self.fail({"effect": "option clicked", "expect text": text},
@@ -317,18 +317,20 @@ class Driver:
         if shown.get("visible") is not True:
             self.fail({"switch": "show"}, shown.get("visible"), True)
 
+        member = next(rec for rec in targets.values() if rec["cls"] == "member")
         member_switch = {"request_type": "STATE",
                          "interface": "switch_widget_visibility",
-                         "target_id": targets["matrix_group_低画质"]["id"],
+                         "target_id": member["id"],
                          "complexity": "complex"}
         resp = self.call(member_switch)
         self.expect_fail(member_switch, resp, "complex", "ACTION_FAILED")
         if targets["matrix_group"]["id"] not in resp.get("suggestion", ""):
             self.fail(member_switch, resp, {"suggestion": "指向组父编号"})
 
+        header = next(rec for rec in targets.values() if rec["cls"] == "header")
         header_switch = {"request_type": "STATE",
                          "interface": "switch_widget_visibility",
-                         "target_id": targets["matrix_grouped_画面"]["id"],
+                         "target_id": header["id"],
                          "complexity": "complex"}
         resp = self.call(header_switch)
         self.expect_fail(header_switch, resp, "complex", "ACTION_FAILED")

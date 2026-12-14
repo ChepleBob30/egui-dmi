@@ -40,6 +40,29 @@ struct ConsoleShared {
     timeout_seconds: f32,
     /// 按调用顺序保存的命令与应答。 / Command and response pairs in order.
     log: Mutex<Vec<DMILogEntry>>,
+    /// 是否已经完成第一帧绘制。 / Whether the first frame has been drawn.
+    first_frame: Mutex<bool>,
+}
+
+impl ConsoleShared {
+    /// 等待第一帧绘制，确保注册表已有组件。
+    /// Waits for the first frame so the registry is populated.
+    fn wait_first_frame(&self, seconds: f32) -> bool {
+        let deadline = std::time::Instant::now() + Duration::from_secs_f32(seconds);
+        loop {
+            if *self
+                .first_frame
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+            {
+                return true;
+            }
+            if std::time::Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
 }
 
 /// 运行时控制台：保存共享数据；控制台线程由 spawn 启动。
@@ -63,6 +86,7 @@ impl DMIConsole {
             inbox: Mutex::new(Vec::new()),
             timeout_seconds,
             log: Mutex::new(Vec::new()),
+            first_frame: Mutex::new(false),
         });
         let thread_shared = Arc::clone(&shared);
         let repaint_context = ctx.clone();
@@ -83,6 +107,11 @@ impl DMIConsole {
     /// 每帧绘制结束时调用：取出全部命令逐条执行，随后推进 State 等待表。
     /// Frame-end pump: run queued commands, then advance the state wait table.
     pub fn pump(&self, ui: &mut Ui) {
+        *self
+            .shared
+            .first_frame
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = true;
         let batch: Vec<(String, Sender<String>)> = {
             let mut inbox = self
                 .shared
@@ -146,6 +175,12 @@ fn console_loop(shared: Arc<ConsoleShared>, ctx: Context) {
             }
             ctx.request_repaint();
         } else {
+            // 启动早期先等第一帧，避免注册表为空时返回空列表。
+            // Wait for the first frame early so the registry is populated.
+            if !shared.wait_first_frame(shared.timeout_seconds) {
+                let _ = sender.send(fail_response(&CONSOLE_TIMEOUT, DMIComplexity::Standard));
+                continue;
+            }
             call::execute(&command, sender);
         }
         let response = wait_outcome(&receiver, shared.timeout_seconds);
@@ -177,6 +212,7 @@ mod tests {
                 inbox: Mutex::new(Vec::new()),
                 timeout_seconds,
                 log: Mutex::new(Vec::new()),
+                first_frame: Mutex::new(false),
             }),
         }
     }
