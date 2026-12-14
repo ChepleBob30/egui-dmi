@@ -85,16 +85,14 @@ python3 demo/dmi_matrix/drive.py
 ```
 
 The matrix driver launches `target/debug/dmi-matrix`, enumerates every widget,
-and checks every parameter at every detail tier. The current matrix covers
-24 targets, 17 parameters, and 3 tiers.
+and checks every parameter at every detail tier.
 
 ## Documentation
 
-- [build_docs/interface.md](build_docs/interface.md): interfaces, error codes,
+- [docs/interface.md](docs/interface.md): interfaces, error codes,
   command and response examples.
 - [docs/id-system.md](docs/id-system.md): widget id allocation and reuse.
 - [docs/design-system.md](docs/design-system.md): design tokens, widgets, and
   the DMI command entry.
-- [build_docs/structure.md](build_docs/structure.md): project structure.
 - [build_docs/plan](build_docs/plan) and
   [build_docs/blueprint](build_docs/blueprint): task plans and approved designs.

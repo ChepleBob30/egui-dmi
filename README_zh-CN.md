@@ -83,14 +83,12 @@ python3 demo/dmi_matrix/drive.py
 
 矩阵驱动脚本会启动 `target/debug/dmi-matrix`，枚举全部组件，
 对每个参数在三个详细等级下执行查询、修改与复查。
-当前矩阵覆盖 24 个目标、17 个参数与 3 个详细等级。
 
 ## 文档
 
-- [build_docs/interface.md](build_docs/interface.md)：接口、错误码、
+- [docs/interface.md](docs/interface.md)：接口、错误码、
   命令与应答示例。
 - [docs/id-system.md](docs/id-system.md)：组件编号分配与复用机制。
 - [docs/design-system.md](docs/design-system.md)：设计参数、组件与 DMI 入口。
-- [build_docs/structure.md](build_docs/structure.md)：项目结构与文件职责。
 - [build_docs/plan](build_docs/plan) 与
   [build_docs/blueprint](build_docs/blueprint)：任务计划与已批准的蓝图。

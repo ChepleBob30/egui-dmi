@@ -93,9 +93,14 @@ impl GalleryApp {
             volume_value: 60,
             probe_output: "调用结果在这里展示".to_owned(),
             probe_interface: "greet".to_owned(),
-            probe_interface_options: ["greet", "check_widget_status", "switch_widget_visibility"]
-                .map(str::to_owned)
-                .to_vec(),
+            probe_interface_options: [
+                "greet",
+                "list_widgets",
+                "check_widget_status",
+                "switch_widget_visibility",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
             probe_request_type: "OBSERVATION".to_owned(),
             probe_request_type_options: ["OBSERVATION", "STATE"].map(str::to_owned).to_vec(),
             probe_complexity: "standard".to_owned(),
@@ -268,7 +273,7 @@ impl GalleryApp {
         ui.horizontal(|ui| {
             let _ = DMITextInput::new(&mut self.id)
                 .dmi_name("dmi_id_field")
-                .placeholder(if &*self.probe_interface != "greet" { "输入目标ID…" } else { "此接口只能以0作为ID" })
+                .placeholder(if &*self.probe_interface != "greet" && &*self.probe_interface != "list_widgets" { "输入目标ID…" } else { "此接口只能以0作为ID" })
                 .enabled(&*self.probe_interface != "greet")
                 .show(ui);
             // 调用按钮：按三项选择组装命令，应答写回输出行与交互日志。
@@ -278,8 +283,7 @@ impl GalleryApp {
                 // 目标编号按名称实时查找；状态修改附带一个演示参数。
                 // Targets resolve by name; the state call carries one demo argument.
                 let target_id = match self.probe_interface.as_str() {
-                    "change_widget_status" => self.id.clone(),
-                    "greet" => "0".to_owned(),
+                    "greet" | "list_widgets" => "0".to_owned(),
                     _ => self.id.clone(),
                 };
                 let command = format!(
