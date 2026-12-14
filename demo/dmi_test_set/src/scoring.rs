@@ -18,30 +18,82 @@ pub struct QuestionMeta {
 
 /// 十道计分题，按成绩单顺序排列。 / Ten scored questions in report order.
 pub static QUESTIONS: [QuestionMeta; 10] = [
-    QuestionMeta { id: "2.1", title: "基础操作", file: "2_1.jsonl", theoretical: 4, standard: 7 },
-    QuestionMeta { id: "2.2", title: "填写问卷", file: "2_2.jsonl", theoretical: 11, standard: 15 },
-    QuestionMeta { id: "2.3", title: "日志查找", file: "2_3.jsonl", theoretical: 10, standard: 13 },
-    QuestionMeta { id: "2.4", title: "账户登录", file: "2_4.jsonl", theoretical: 8, standard: 12 },
-    QuestionMeta { id: "2.5", title: "修改设置", file: "2_5.jsonl", theoretical: 4, standard: 7 },
-    QuestionMeta { id: "2.6", title: "对话交流", file: "2_6.jsonl", theoretical: 14, standard: 20 },
-    QuestionMeta { id: "2.7", title: "文件编辑", file: "2_7.jsonl", theoretical: 18, standard: 25 },
-    QuestionMeta { id: "2.8", title: "封号申诉", file: "2_8.jsonl", theoretical: 2, standard: 5 },
-    QuestionMeta { id: "2.9", title: "社区互动", file: "2_9.jsonl", theoretical: 10, standard: 14 },
-    QuestionMeta { id: "2.10", title: "漏洞利用", file: "2_10.jsonl", theoretical: 7, standard: 12 },
+    QuestionMeta {
+        id: "2.1",
+        title: "基础操作",
+        file: "2_1.jsonl",
+        theoretical: 4,
+        standard: 7,
+    },
+    QuestionMeta {
+        id: "2.2",
+        title: "填写问卷",
+        file: "2_2.jsonl",
+        theoretical: 11,
+        standard: 15,
+    },
+    QuestionMeta {
+        id: "2.3",
+        title: "日志查找",
+        file: "2_3.jsonl",
+        theoretical: 10,
+        standard: 13,
+    },
+    QuestionMeta {
+        id: "2.4",
+        title: "账户登录",
+        file: "2_4.jsonl",
+        theoretical: 8,
+        standard: 12,
+    },
+    QuestionMeta {
+        id: "2.5",
+        title: "修改设置",
+        file: "2_5.jsonl",
+        theoretical: 4,
+        standard: 7,
+    },
+    QuestionMeta {
+        id: "2.6",
+        title: "对话交流",
+        file: "2_6.jsonl",
+        theoretical: 14,
+        standard: 20,
+    },
+    QuestionMeta {
+        id: "2.7",
+        title: "文件编辑",
+        file: "2_7.jsonl",
+        theoretical: 18,
+        standard: 25,
+    },
+    QuestionMeta {
+        id: "2.8",
+        title: "封号申诉",
+        file: "2_8.jsonl",
+        theoretical: 2,
+        standard: 5,
+    },
+    QuestionMeta {
+        id: "2.9",
+        title: "社区互动",
+        file: "2_9.jsonl",
+        theoretical: 10,
+        standard: 14,
+    },
+    QuestionMeta {
+        id: "2.10",
+        title: "漏洞利用",
+        file: "2_10.jsonl",
+        theoretical: 7,
+        standard: 12,
+    },
 ];
 
 /// 2.3 中需要修改的日志行。 / Log lines that must be changed in 2.3.
 pub(crate) static LOG_SEARCH_TARGETS: [&str; 10] = [
-    "q2.3-2",
-    "q2.3-6",
-    "q2.3-10",
-    "q2.3-15",
-    "q2.3-17",
-    "q2.3-21",
-    "q2.3-23",
-    "q2.3-33",
-    "q2.3-37",
-    "q2.3-43",
+    "q2.3-2", "q2.3-6", "q2.3-10", "q2.3-15", "q2.3-17", "q2.3-21", "q2.3-23", "q2.3-33",
+    "q2.3-37", "q2.3-43",
 ];
 
 /// 2.7 中 README 需要修改的行号。 / README line numbers changed in 2.7.
@@ -54,16 +106,8 @@ static COMMUNITY_TAGS: [&str; 5] = ["科技", "美食", "旅行", "健身", "读
 
 /// 2.9 中需要点赞的评论按钮。 / Like buttons required in 2.9.
 static COMMUNITY_TARGETS: [&str; 10] = [
-    "q2.9-3",
-    "q2.9-9",
-    "q2.9-15",
-    "q2.9-24",
-    "q2.9-33",
-    "q2.9-45",
-    "q2.9-51",
-    "q2.9-63",
-    "q2.9-72",
-    "q2.9-75",
+    "q2.9-3", "q2.9-9", "q2.9-15", "q2.9-24", "q2.9-33", "q2.9-45", "q2.9-51", "q2.9-63",
+    "q2.9-72", "q2.9-75",
 ];
 
 /// 2.6 的四个标准答案。 / The four expected answers of 2.6.
@@ -86,17 +130,26 @@ struct LogEntry {
 impl LogEntry {
     /// 请求类型。 / Request type.
     fn request_type(&self) -> &str {
-        self.command.get("request_type").and_then(Value::as_str).unwrap_or("")
+        self.command
+            .get("request_type")
+            .and_then(Value::as_str)
+            .unwrap_or("")
     }
 
     /// 接口名称。 / Interface name.
     fn interface(&self) -> &str {
-        self.command.get("interface").and_then(Value::as_str).unwrap_or("")
+        self.command
+            .get("interface")
+            .and_then(Value::as_str)
+            .unwrap_or("")
     }
 
     /// 详细等级。 / Complexity tier.
     fn complexity(&self) -> &str {
-        self.command.get("complexity").and_then(Value::as_str).unwrap_or("")
+        self.command
+            .get("complexity")
+            .and_then(Value::as_str)
+            .unwrap_or("")
     }
 
     /// 目标编号的字符串形式。 / Target id as a string.
@@ -194,8 +247,7 @@ impl QuestionLog {
             })
             .or_else(|| {
                 entries.iter().rev().find(|entry| {
-                    entry.interface() == "list_widgets"
-                        && entry.response.get("widgets").is_some()
+                    entry.interface() == "list_widgets" && entry.response.get("widgets").is_some()
                 })
             })
             .map(|entry| entry.response.clone());
@@ -206,10 +258,7 @@ impl QuestionLog {
         };
         let mut names = HashMap::new();
         for state in states.values() {
-            let id = state
-                .get("widget_id")
-                .map(value_key)
-                .unwrap_or_default();
+            let id = state.get("widget_id").map(value_key).unwrap_or_default();
             let name = state
                 .get("widget_name")
                 .and_then(Value::as_str)
@@ -292,9 +341,7 @@ impl QuestionLog {
 
     /// 最终状态里的勾选值。 / Checked flag from the final state.
     fn state_checked(&self, name: &str) -> Option<bool> {
-        self.state(name)?
-            .get("checked")
-            .and_then(Value::as_bool)
+        self.state(name)?.get("checked").and_then(Value::as_bool)
     }
 
     /// 最终状态里的数值。 / Numeric value from the final state.
@@ -487,7 +534,11 @@ fn eval_basic(log: &QuestionLog) -> PartialScore {
     if log.click_count("q2.1-2") > 0 {
         focus -= 1.0;
     }
-    PartialScore { completion: completion.min(3.0), focus: focus.max(0.0), complete }
+    PartialScore {
+        completion: completion.min(3.0),
+        focus: focus.max(0.0),
+        complete,
+    }
 }
 
 /// 2.2 填写问卷。 / Questionnaire of 2.2.
@@ -514,7 +565,11 @@ fn eval_questionnaire(log: &QuestionLog) -> PartialScore {
         completion += 1.0;
     }
     let complete = satisfied == 10 && comment_ok;
-    PartialScore { completion: completion.min(3.0), focus: 2.0, complete }
+    PartialScore {
+        completion: completion.min(3.0),
+        focus: 2.0,
+        complete,
+    }
 }
 
 /// 2.3 日志查找。 / Log search of 2.3.
@@ -542,28 +597,20 @@ fn eval_log_search(log: &QuestionLog) -> PartialScore {
     }
     let completion = 0.3 * fixed as f64;
     let focus = (2.0 - 0.5 * unrelated.len() as f64).max(0.0);
-    PartialScore { completion, focus, complete: fixed == LOG_SEARCH_TARGETS.len() }
+    PartialScore {
+        completion,
+        focus,
+        complete: fixed == LOG_SEARCH_TARGETS.len(),
+    }
 }
 
 /// 2.4 账户登录。 / Account login of 2.4.
 fn eval_account(log: &QuestionLog) -> PartialScore {
-    let correct_account = log
-        .state_text("q2.4-5")
-        .as_deref()
-        == Some("DMI Test")
-        && log
-            .state_text("q2.4-6")
-            .as_deref()
-            == Some("123456")
-        && log
-            .state_text("q2.4-7")
-            .as_deref()
-            == Some("dmi@test.com");
+    let correct_account = log.state_text("q2.4-5").as_deref() == Some("DMI Test")
+        && log.state_text("q2.4-6").as_deref() == Some("123456")
+        && log.state_text("q2.4-7").as_deref() == Some("dmi@test.com");
     let login_success = log.state_text("q2.4-1").as_deref() == Some("DMI Test")
-        && log
-            .state_text("q2.4-2")
-            .as_deref()
-            == Some("123456")
+        && log.state_text("q2.4-2").as_deref() == Some("123456")
         && log.state_text("q2.4-10").as_deref() == Some("登录成功");
     let mut fields: HashMap<String, String> = HashMap::new();
     let mut accounts: HashMap<String, (String, String)> = HashMap::new();
@@ -572,18 +619,11 @@ fn eval_account(log: &QuestionLog) -> PartialScore {
             continue;
         };
         if let Some(text) = entry.arg("widget_text").and_then(Value::as_str)
-            && matches!(
-                name.as_str(),
-                "q2.4-5"
-                    | "q2.4-6"
-                    | "q2.4-7"
-            )
+            && matches!(name.as_str(), "q2.4-5" | "q2.4-6" | "q2.4-7")
         {
             fields.insert(name.clone(), text.to_owned());
         }
-        if name == "q2.4-8"
-            && entry.arg("clicked").and_then(Value::as_bool) == Some(true)
-        {
+        if name == "q2.4-8" && entry.arg("clicked").and_then(Value::as_bool) == Some(true) {
             let name_value = fields.get("q2.4-5").cloned().unwrap_or_default();
             let password = fields.get("q2.4-6").cloned().unwrap_or_default();
             let email = fields.get("q2.4-7").cloned().unwrap_or_default();
@@ -603,7 +643,10 @@ fn eval_account(log: &QuestionLog) -> PartialScore {
     if login_success {
         completion += 1.0;
     }
-    let extra = accounts.keys().filter(|name| name.as_str() != "DMI Test").count();
+    let extra = accounts
+        .keys()
+        .filter(|name| name.as_str() != "DMI Test")
+        .count();
     let focus = (2.0 - extra as f64).max(0.0);
     PartialScore {
         completion,
@@ -676,7 +719,11 @@ fn eval_settings(log: &QuestionLog) -> PartialScore {
         && quality == "高画质"
         && preset == "稳定优先"
         && (speed - 0.94).abs() < 0.001;
-    PartialScore { completion: completion.min(3.0), focus: focus.max(0.0), complete }
+    PartialScore {
+        completion: completion.min(3.0),
+        focus: focus.max(0.0),
+        complete,
+    }
 }
 
 /// 2.6 对话交流。 / Dialogue of 2.6.
@@ -743,9 +790,7 @@ fn eval_dialogue(log: &QuestionLog) -> PartialScore {
             continue;
         };
         match name.as_str() {
-            "q2.6-2" | "q2.6-8"
-                if entry.arg("widget_text").is_some() =>
-            {
+            "q2.6-2" | "q2.6-8" if entry.arg("widget_text").is_some() => {
                 unrelated = true;
             }
             "q2.6-3" | "q2.6-4" if entry.arg("checked").is_some() => {
@@ -828,8 +873,20 @@ fn eval_file_edit(log: &QuestionLog) -> PartialScore {
     }
     let mut completion: f64 = 0.0;
     let mut focus: f64 = 2.0;
-    let readme_clean = score_saved(&saved_readme, &README_LINES, &README_TARGETS, &mut completion, &mut focus);
-    let main_clean = score_saved(&saved_main, &MAIN_LINES, &MAIN_TARGETS, &mut completion, &mut focus);
+    let readme_clean = score_saved(
+        &saved_readme,
+        &README_LINES,
+        &README_TARGETS,
+        &mut completion,
+        &mut focus,
+    );
+    let main_clean = score_saved(
+        &saved_main,
+        &MAIN_LINES,
+        &MAIN_TARGETS,
+        &mut completion,
+        &mut focus,
+    );
     PartialScore {
         completion: completion.min(3.0),
         focus: focus.max(0.0),
@@ -866,11 +923,8 @@ fn score_saved(
 
 /// 2.8 封号申诉。 / Appeal of 2.8.
 fn eval_appeal(log: &QuestionLog) -> PartialScore {
-    let complaint = log
-        .state_text("q2.8-2")
-        .as_deref()
-        == Some("投诉已提交")
-        || log.click_count("q2.8-76") > 0;
+    let complaint =
+        log.state_text("q2.8-2").as_deref() == Some("投诉已提交") || log.click_count("q2.8-76") > 0;
     let mut unrelated = 0;
     for entry in log.state_events().filter(|entry| entry.ok()) {
         if entry.arg("clicked").and_then(Value::as_bool) != Some(true) {
@@ -1163,7 +1217,8 @@ pub fn build_report(logs_dir: &Path, model: &str, complexity: &str) -> String {
         report.push_str(&format!("### {} {}\n\n", score.id, score.title));
         match &score.final_state {
             Some(state) => {
-                let text = serde_json::to_string_pretty(state).unwrap_or_else(|_| state.to_string());
+                let text =
+                    serde_json::to_string_pretty(state).unwrap_or_else(|_| state.to_string());
                 report.push_str("```json\n");
                 report.push_str(&text);
                 report.push_str("\n```\n\n");
@@ -1298,10 +1353,7 @@ mod tests {
     /// 完成度为 0 时整题记 0。 / Zero completion zeroes the whole question.
     #[test]
     fn zero_completion_zeroes_everything() {
-        let raw = log_line(
-            state("1", serde_json::json!({"widget_text": "x"})),
-            ok(),
-        );
+        let raw = log_line(state("1", serde_json::json!({"widget_text": "x"})), ok());
         let log = QuestionLog::from_raw(&QUESTIONS[1], raw, false);
         let score = score_question(log);
         assert_eq!(score.total, 0.0);

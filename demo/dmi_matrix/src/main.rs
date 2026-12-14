@@ -4,8 +4,7 @@
 use eframe::egui;
 use egui_dmi::dmi::DMIConsole;
 use egui_dmi::ui::{
-    DMIButton, DMICheckbox, DMILabel, DMIRadio, DMISelect, DMISlider, DMITextInput,
-    DesignLanguages,
+    DMIButton, DMICheckbox, DMILabel, DMIRadio, DMISelect, DMISlider, DMITextInput, DesignLanguages,
 };
 
 /// 单选组成员文本。 / Labels of the radio-group members.
@@ -61,12 +60,8 @@ impl MatrixApp {
             grouped_value: "鲜亮",
             slider_value: 40.0,
             effect_note: "无事件".to_owned(),
-            flat_options: ["浅色", "深色", "蓝色"]
-                .map(str::to_owned)
-                .to_vec(),
-            plain_options: ["标准", "极速", "静音"]
-                .map(str::to_owned)
-                .to_vec(),
+            flat_options: ["浅色", "深色", "蓝色"].map(str::to_owned).to_vec(),
+            plain_options: ["标准", "极速", "静音"].map(str::to_owned).to_vec(),
         }
     }
 }
@@ -85,9 +80,7 @@ impl eframe::App for MatrixApp {
                     if button_update.clicked {
                         self.effect_note = "按钮被点击".to_owned();
                     }
-                    let _ = DMIButton::new("探测")
-                        .dmi_name("matrix_probe")
-                        .show(ui);
+                    let _ = DMIButton::new("探测").dmi_name("matrix_probe").show(ui);
                 });
                 ui.horizontal(|ui| {
                     let field_update = DMITextInput::new(&mut self.field_text)
@@ -121,24 +114,18 @@ impl eframe::App for MatrixApp {
                     }
                 });
                 ui.horizontal(|ui| {
-                    let flat_update = DMISelect::new(
-                        "外观",
-                        &mut self.flat_value,
-                        &self.flat_options,
-                    )
-                    .dmi_name("matrix_flat")
-                    .individual_ids()
-                    .show(ui);
+                    let flat_update =
+                        DMISelect::new("外观", &mut self.flat_value, &self.flat_options)
+                            .dmi_name("matrix_flat")
+                            .individual_ids()
+                            .show(ui);
                     if flat_update.changed {
                         self.effect_note = "外观已切换".to_owned();
                     }
-                    let plain_update = DMISelect::new(
-                        "模式",
-                        &mut self.plain_value,
-                        &self.plain_options,
-                    )
-                    .dmi_name("matrix_plain")
-                    .show(ui);
+                    let plain_update =
+                        DMISelect::new("模式", &mut self.plain_value, &self.plain_options)
+                            .dmi_name("matrix_plain")
+                            .show(ui);
                     let _ = plain_update;
                     let grouped_update =
                         DMISelect::grouped("预设", &mut self.grouped_value, SELECT_GROUPS)
@@ -163,7 +150,8 @@ impl eframe::App for MatrixApp {
         self.console.pump(ui);
         // 持续重绘：跨帧请求不依赖鼠标键盘事件也能被消费。
         // Continuous repaint keeps cross-frame requests moving.
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(16));
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(16));
     }
 }
 

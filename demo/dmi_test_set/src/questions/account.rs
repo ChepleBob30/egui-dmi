@@ -79,10 +79,7 @@ impl AccountQuestion {
         }
         self.accounts.insert(
             self.register_name.clone(),
-            (
-                self.register_password.clone(),
-                self.register_email.clone(),
-            ),
+            (self.register_password.clone(), self.register_email.clone()),
         );
         self.page = AccountPage::Login;
         self.message = "注册成功，请登录".to_owned();
@@ -127,15 +124,11 @@ impl TestQuestion for AccountQuestion {
                                     .show(ui);
                             });
                             ui.horizontal(|ui| {
-                                let login = DMIButton::primary("登录")
-                                    .dmi_name("q2.4-3")
-                                    .show(ui);
+                                let login = DMIButton::primary("登录").dmi_name("q2.4-3").show(ui);
                                 if login.clicked {
                                     self.login();
                                 }
-                                let register = DMIButton::new("注册")
-                                    .dmi_name("q2.4-4")
-                                    .show(ui);
+                                let register = DMIButton::new("注册").dmi_name("q2.4-4").show(ui);
                                 if register.clicked {
                                     self.page = AccountPage::Register;
                                     self.message.clear();
@@ -163,15 +156,12 @@ impl TestQuestion for AccountQuestion {
                                     .show(ui);
                             });
                             ui.horizontal(|ui| {
-                                let register = DMIButton::primary("注册")
-                                    .dmi_name("q2.4-8")
-                                    .show(ui);
+                                let register =
+                                    DMIButton::primary("注册").dmi_name("q2.4-8").show(ui);
                                 if register.clicked {
                                     self.register();
                                 }
-                                let back = DMIButton::new("返回")
-                                    .dmi_name("q2.4-9")
-                                    .show(ui);
+                                let back = DMIButton::new("返回").dmi_name("q2.4-9").show(ui);
                                 if back.clicked {
                                     self.page = AccountPage::Login;
                                     self.message.clear();

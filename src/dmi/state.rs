@@ -2,12 +2,11 @@
 //! State requests: pending table, validation, apply routing, timeouts.
 
 use crate::dmi::call::{
-    DMICommand, DMIComplexity, TARGET_ID_INVALID, fail_response, fail_response_dynamic,
-    ok_response,
+    DMICommand, DMIComplexity, TARGET_ID_INVALID, fail_response, fail_response_dynamic, ok_response,
 };
 use crate::dmi::observe;
 use crate::dmi::widgets;
-use crate::ui::id::{self, DMIRecord, DMIId, DMIWidgetKind};
+use crate::ui::id::{self, DMIId, DMIRecord, DMIWidgetKind};
 use serde_json::Value;
 use std::sync::mpsc::Sender;
 use std::sync::{Mutex, OnceLock};
@@ -44,28 +43,27 @@ const fn argument(
     value_type: &'static str,
     apply: DMIStateApply,
 ) -> DMIStateArgument {
-    DMIStateArgument { name, value_type, apply }
+    DMIStateArgument {
+        name,
+        value_type,
+        apply,
+    }
 }
 
 /// 通用参数：可交互性，写入覆盖表。
 /// Enablement argument, stored as an override.
-pub const ENABLED_ARG: DMIStateArgument =
-    argument("enabled", "bool", DMIStateApply::Override);
+pub const ENABLED_ARG: DMIStateArgument = argument("enabled", "bool", DMIStateApply::Override);
 /// 通用参数：可见性，写入覆盖表并跳过绘制。
 /// Visibility argument; hides the widget as well.
-pub const VISIBLE_ARG: DMIStateArgument =
-    argument("visible", "bool", DMIStateApply::Override);
+pub const VISIBLE_ARG: DMIStateArgument = argument("visible", "bool", DMIStateApply::Override);
 /// 交互参数：一次点击触发，不进入覆盖表。
 /// One-shot click trigger, never stored.
-pub const CLICKED_ARG: DMIStateArgument =
-    argument("clicked", "bool", DMIStateApply::Trigger);
+pub const CLICKED_ARG: DMIStateArgument = argument("clicked", "bool", DMIStateApply::Trigger);
 /// 交互参数：键盘焦点覆盖。 / Keyboard focus override.
-pub const FOCUSED_ARG: DMIStateArgument =
-    argument("focused", "bool", DMIStateApply::Override);
+pub const FOCUSED_ARG: DMIStateArgument = argument("focused", "bool", DMIStateApply::Override);
 /// 交互参数：一次数据变更触发，不进入覆盖表。
 /// One-shot data-change trigger, never stored.
-pub const CHANGED_ARG: DMIStateArgument =
-    argument("changed", "bool", DMIStateApply::Trigger);
+pub const CHANGED_ARG: DMIStateArgument = argument("changed", "bool", DMIStateApply::Trigger);
 
 /// 组件专属参数常量（绑定与覆盖两类文本、四种状态值）。
 /// Per-component argument constants for text and state fields.
@@ -73,14 +71,10 @@ pub const TEXT_OVERRIDE_ARG: DMIStateArgument =
     argument("widget_text", "string", DMIStateApply::Override);
 pub const TEXT_BINDING_ARG: DMIStateArgument =
     argument("widget_text", "string", DMIStateApply::Binding);
-pub const CHECKED_ARG: DMIStateArgument =
-    argument("checked", "bool", DMIStateApply::Binding);
-pub const SELECTED_ARG: DMIStateArgument =
-    argument("selected", "bool", DMIStateApply::Override);
-pub const CURRENT_ARG: DMIStateArgument =
-    argument("current", "string", DMIStateApply::Binding);
-pub const VALUE_ARG: DMIStateArgument =
-    argument("value", "number", DMIStateApply::Binding);
+pub const CHECKED_ARG: DMIStateArgument = argument("checked", "bool", DMIStateApply::Binding);
+pub const SELECTED_ARG: DMIStateArgument = argument("selected", "bool", DMIStateApply::Override);
+pub const CURRENT_ARG: DMIStateArgument = argument("current", "string", DMIStateApply::Binding);
+pub const VALUE_ARG: DMIStateArgument = argument("value", "number", DMIStateApply::Binding);
 
 /// 校验通过后交给组件的处理材料：参数、结果送回通道与命令档位。
 /// Validated payload handed to the widget: values, reply, tier.
@@ -104,7 +98,9 @@ static PENDING: OnceLock<Mutex<Vec<StateSession>>> = OnceLock::new();
 
 fn lock_pending() -> std::sync::MutexGuard<'static, Vec<StateSession>> {
     let table = PENDING.get_or_init(|| Mutex::new(Vec::new()));
-    table.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    table
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// 参数值检查失败时的具体说明与可以执行的修正建议。
@@ -168,11 +164,17 @@ impl DMIBlockCause {
             Self::DisabledSelf => format!(
                 "Failed to operate widget {target} \"{name}\": the widget is disabled because its enabled flag is false."
             ),
-            Self::HiddenAncestor { ancestor, switchable: true } => format!(
+            Self::HiddenAncestor {
+                ancestor,
+                switchable: true,
+            } => format!(
                 "Failed to reach widget {target}: ancestor widget {ancestor} \"{}\" is hidden by its visible flag.",
                 widget_name(*ancestor)
             ),
-            Self::HiddenAncestor { ancestor, switchable: false } => format!(
+            Self::HiddenAncestor {
+                ancestor,
+                switchable: false,
+            } => format!(
                 "Failed to reach widget {target}: ancestor widget {ancestor} \"{}\" is hidden by the application or its layout.",
                 widget_name(*ancestor)
             ),
@@ -220,10 +222,14 @@ impl DMIBlockCause {
             Self::DisabledSelf => format!(
                 "Ask the application to enable widget {target}. DMI has no interface to re-enable a disabled widget."
             ),
-            Self::HiddenAncestor { ancestor, switchable: true } => format!(
-                "Use switch_widget_visibility on widget {ancestor} to make it visible."
-            ),
-            Self::HiddenAncestor { ancestor, switchable: false } => format!(
+            Self::HiddenAncestor {
+                ancestor,
+                switchable: true,
+            } => format!("Use switch_widget_visibility on widget {ancestor} to make it visible."),
+            Self::HiddenAncestor {
+                ancestor,
+                switchable: false,
+            } => format!(
                 "Ask the application to show widget {ancestor}; switch_widget_visibility cannot change layout visibility."
             ),
             Self::DisabledAncestor { ancestor } => format!(
@@ -324,7 +330,9 @@ pub fn operation_block(target: DMIId, frame: DMIFrameState) -> Option<DMIBlockCa
             break;
         };
         if !is_group_header(parent, &records) && recorded_enabled(parent.id) == Some(false) {
-            return Some(DMIBlockCause::DisabledAncestor { ancestor: parent.id });
+            return Some(DMIBlockCause::DisabledAncestor {
+                ancestor: parent.id,
+            });
         }
         cursor = parent.parent;
     }
@@ -453,10 +461,14 @@ pub fn take_validated(
     frame: DMIFrameState,
 ) -> Option<StateRequest> {
     let mut pending = lock_pending();
-    let index = pending.iter().position(|session| session.target == target)?;
+    let index = pending
+        .iter()
+        .position(|session| session.target == target)?;
     let session = pending.remove(index);
     if let Some(cause) = operation_block(target, frame) {
-        let _ = session.reply.send(cause.response(target, session.complexity));
+        let _ = session
+            .reply
+            .send(cause.response(target, session.complexity));
         return None;
     }
     for (name, value) in &session.arguments {
@@ -481,12 +493,9 @@ pub fn take_validated(
                 ),
                 suggestion: format!("Pass a JSON {expected} value for \"{name}\"."),
             };
-            let _ = session.reply.send(argument_invalid(
-                name,
-                target,
-                error,
-                session.complexity,
-            ));
+            let _ = session
+                .reply
+                .send(argument_invalid(name, target, error, session.complexity));
             return None;
         }
     }
@@ -510,7 +519,11 @@ pub fn apply_common(
     accepted: &[DMIStateArgument],
     values: &[(String, Value)],
 ) -> AppliedState {
-    let mut applied = AppliedState { bindings: Vec::new(), clicked: false, changed: false };
+    let mut applied = AppliedState {
+        bindings: Vec::new(),
+        clicked: false,
+        changed: false,
+    };
     for (name, value) in values {
         let argument = accepted
             .iter()
@@ -545,9 +558,9 @@ pub fn step_sessions() {
         pending[index].waited_frames += 1;
         if pending[index].waited_frames > STATE_RETRY_BUDGET {
             let session = pending.remove(index);
-            let _ = session.reply.send(
-                DMIBlockCause::NotDrawn.response(session.target, session.complexity),
-            );
+            let _ = session
+                .reply
+                .send(DMIBlockCause::NotDrawn.response(session.target, session.complexity));
             continue;
         }
         index += 1;
@@ -561,11 +574,7 @@ mod tests {
     use egui::Id;
 
     /// 组装一条 STATE 命令。 / Builds one STATE command.
-    fn command_for(
-        target: DMIId,
-        args: &[(&str, Value)],
-        tier: DMIComplexity,
-    ) -> DMICommand {
+    fn command_for(target: DMIId, args: &[(&str, Value)], tier: DMIComplexity) -> DMICommand {
         let mut arguments = serde_json::Map::new();
         for (key, value) in args {
             arguments.insert((*key).to_owned(), value.clone());
@@ -587,7 +596,10 @@ mod tests {
 
     /// 测试用的正常可见可用状态。 / Normal visible and enabled frame state.
     fn live_frame() -> DMIFrameState {
-        DMIFrameState { visible: true, enabled: true }
+        DMIFrameState {
+            visible: true,
+            enabled: true,
+        }
     }
 
     /// 校验矩阵：未知参数名与类型不符命中专属错误码，低档位仍然可以修改。
@@ -611,7 +623,11 @@ mod tests {
 
         let (sender, receiver) = std::sync::mpsc::channel();
         start_state(
-            &command_for(target, &[("checked", Value::from("yes"))], DMIComplexity::Complex),
+            &command_for(
+                target,
+                &[("checked", Value::from("yes"))],
+                DMIComplexity::Complex,
+            ),
             sender,
         );
         assert!(take_validated(target, &[CHECKED_ARG], live_frame()).is_none());
@@ -622,7 +638,11 @@ mod tests {
 
         let (sender, receiver) = std::sync::mpsc::channel();
         start_state(
-            &command_for(target, &[("checked", Value::from(true))], DMIComplexity::Simple),
+            &command_for(
+                target,
+                &[("checked", Value::from(true))],
+                DMIComplexity::Simple,
+            ),
             sender,
         );
         assert!(
@@ -648,7 +668,13 @@ mod tests {
         );
         widgets::set_override(hidden, "visible", Value::Bool(false));
         assert_eq!(
-            operation_block(hidden, DMIFrameState { visible: false, enabled: true }),
+            operation_block(
+                hidden,
+                DMIFrameState {
+                    visible: false,
+                    enabled: true
+                }
+            ),
             Some(DMIBlockCause::HiddenSelf { switchable: true })
         );
 
@@ -658,7 +684,13 @@ mod tests {
             "case_ob_layout",
         );
         assert_eq!(
-            operation_block(layout, DMIFrameState { visible: false, enabled: true }),
+            operation_block(
+                layout,
+                DMIFrameState {
+                    visible: false,
+                    enabled: true
+                }
+            ),
             Some(DMIBlockCause::HiddenSelf { switchable: false })
         );
 
@@ -669,7 +701,13 @@ mod tests {
         );
         widgets::set_override(disabled, "enabled", Value::Bool(false));
         assert_eq!(
-            operation_block(disabled, DMIFrameState { visible: true, enabled: false }),
+            operation_block(
+                disabled,
+                DMIFrameState {
+                    visible: true,
+                    enabled: false
+                }
+            ),
             Some(DMIBlockCause::DisabledSelf)
         );
 
@@ -685,7 +723,13 @@ mod tests {
             menu,
         );
         assert_eq!(
-            operation_block(option, DMIFrameState { visible: false, enabled: true }),
+            operation_block(
+                option,
+                DMIFrameState {
+                    visible: false,
+                    enabled: true
+                }
+            ),
             Some(DMIBlockCause::ClosedPopup { menu })
         );
 
@@ -702,8 +746,17 @@ mod tests {
         );
         widgets::set_override(group, "visible", Value::Bool(false));
         assert_eq!(
-            operation_block(member, DMIFrameState { visible: false, enabled: true }),
-            Some(DMIBlockCause::HiddenAncestor { ancestor: group, switchable: true })
+            operation_block(
+                member,
+                DMIFrameState {
+                    visible: false,
+                    enabled: true
+                }
+            ),
+            Some(DMIBlockCause::HiddenAncestor {
+                ancestor: group,
+                switchable: true
+            })
         );
 
         let group2 = id::allocate(
@@ -719,7 +772,13 @@ mod tests {
         );
         widgets::set_override(group2, "enabled", Value::Bool(false));
         assert_eq!(
-            operation_block(member2, DMIFrameState { visible: true, enabled: true }),
+            operation_block(
+                member2,
+                DMIFrameState {
+                    visible: true,
+                    enabled: true
+                }
+            ),
             Some(DMIBlockCause::DisabledAncestor { ancestor: group2 })
         );
     }
@@ -833,7 +892,11 @@ mod tests {
         let target = register_checkbox("to_a", "case_to_check");
         let (sender, receiver) = std::sync::mpsc::channel();
         start_state(
-            &command_for(target, &[("checked", Value::from(true))], DMIComplexity::Standard),
+            &command_for(
+                target,
+                &[("checked", Value::from(true))],
+                DMIComplexity::Standard,
+            ),
             sender,
         );
         for _frame in 0..=61 {
@@ -865,18 +928,16 @@ mod tests {
                     .dmi_name("case_state_check")
                     .show(ui);
                 step_sessions();
-                if !started
-                    && let Some(target) = id::id_by_name("case_state_check")
-                    {
-                        start_state(
-                            &command_for(
-                                target,
-                                &[("checked", Value::from(true))],
-                                DMIComplexity::Standard,
-                            ),
-                            sender.clone(),
-                        );
-                        started = true;
+                if !started && let Some(target) = id::id_by_name("case_state_check") {
+                    start_state(
+                        &command_for(
+                            target,
+                            &[("checked", Value::from(true))],
+                            DMIComplexity::Standard,
+                        ),
+                        sender.clone(),
+                    );
+                    started = true;
                 }
                 if let Ok(text) = receiver.try_recv() {
                     response = text;
@@ -893,7 +954,10 @@ mod tests {
         let target = id::id_by_name("case_state_check").unwrap();
         let snapshot = observe::snapshot_of(target).expect("状态记录存在");
         assert!(
-            matches!(snapshot.basics, observe::DMIBasics::Checkbox { checked: true, .. }),
+            matches!(
+                snapshot.basics,
+                observe::DMIBasics::Checkbox { checked: true, .. }
+            ),
             "{:?}",
             snapshot.basics
         );
@@ -922,18 +986,16 @@ mod tests {
                     counter += 1;
                 }
                 step_sessions();
-                if !started
-                    && let Some(target) = id::id_by_name("case_trigger_button")
-                    {
-                        start_state(
-                            &command_for(
-                                target,
-                                &[("clicked", Value::from(true))],
-                                DMIComplexity::Complex,
-                            ),
-                            sender.clone(),
-                        );
-                        started = true;
+                if !started && let Some(target) = id::id_by_name("case_trigger_button") {
+                    start_state(
+                        &command_for(
+                            target,
+                            &[("clicked", Value::from(true))],
+                            DMIComplexity::Complex,
+                        ),
+                        sender.clone(),
+                    );
+                    started = true;
                 }
                 if let Ok(text) = receiver.try_recv() {
                     response = text;
@@ -980,9 +1042,7 @@ mod tests {
                     .dmi_name("case_click_checkbox")
                     .show(ui);
                 step_sessions();
-                if !started
-                    && let Some(target) = id::id_by_name("case_click_checkbox")
-                {
+                if !started && let Some(target) = id::id_by_name("case_click_checkbox") {
                     start_state(
                         &command_for(
                             target,
@@ -1038,9 +1098,7 @@ mod tests {
                     .individual_ids()
                     .show(ui);
                 step_sessions();
-                if !started
-                    && let Some(parent) = id::id_by_name("case_sc_select")
-                {
+                if !started && let Some(parent) = id::id_by_name("case_sc_select") {
                     let child = parent.child(2).unwrap();
                     start_state(
                         &command_for(
@@ -1088,9 +1146,7 @@ mod tests {
                     .dmi_name("case_grp_current")
                     .show(ui);
                 step_sessions();
-                if !started
-                    && let Some(parent) = id::id_by_name("case_grp_current")
-                {
+                if !started && let Some(parent) = id::id_by_name("case_grp_current") {
                     start_state(
                         &command_for(
                             parent,
@@ -1140,9 +1196,7 @@ mod tests {
                     }
                 }
                 step_sessions();
-                if !started
-                    && let Some(parent) = id::id_by_name("case_parent_radio")
-                {
+                if !started && let Some(parent) = id::id_by_name("case_parent_radio") {
                     start_state(
                         &command_for(
                             parent,
@@ -1208,9 +1262,7 @@ mod tests {
                     .show(ui);
                 }
                 step_sessions();
-                if !started
-                    && let Some(parent) = id::id_by_name("case_bad_group_radio")
-                {
+                if !started && let Some(parent) = id::id_by_name("case_bad_group_radio") {
                     start_state(
                         &command_for(
                             parent,
@@ -1259,18 +1311,16 @@ mod tests {
                     .dmi_name("case_state_select")
                     .show(ui);
                 step_sessions();
-                if !started
-                    && let Some(target) = id::id_by_name("case_state_select")
-                    {
-                        start_state(
-                            &command_for(
-                                target,
-                                &[("current", Value::from("不存在"))],
-                                DMIComplexity::Complex,
-                            ),
-                            sender.clone(),
-                        );
-                        started = true;
+                if !started && let Some(target) = id::id_by_name("case_state_select") {
+                    start_state(
+                        &command_for(
+                            target,
+                            &[("current", Value::from("不存在"))],
+                            DMIComplexity::Complex,
+                        ),
+                        sender.clone(),
+                    );
+                    started = true;
                 }
                 if let Ok(text) = receiver.try_recv() {
                     response = text;

@@ -8,7 +8,7 @@ pub mod observe;
 pub mod state;
 pub mod widgets;
 
-pub use call::{call_dmi, DMICommand, DMIComplexity, DMIFailure, DMIRequestType};
+pub use call::{DMICommand, DMIComplexity, DMIFailure, DMIRequestType, call_dmi};
 pub use console::{DMIConsole, DMILogEntry};
 pub use observe::{DMIBasics, DMIFlags, DMIWidgetSnapshot, snapshot_of};
 

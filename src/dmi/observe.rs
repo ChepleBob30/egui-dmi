@@ -27,15 +27,27 @@ pub enum DMIBasics {
     /// 标签：文本与四种字号形式之一。 / Label with text tier.
     Label { text: String, tier: &'static str },
     /// 输入框：绑定文本、占位符、密码位。 / Field with bound text and modes.
-    TextInput { text: String, placeholder: String, password: bool },
+    TextInput {
+        text: String,
+        placeholder: String,
+        password: bool,
+    },
     /// 复选框：文本与勾选态。 / Checkbox with checked state.
     Checkbox { text: String, checked: bool },
     /// 单选框：文本与选中态。 / Radio with selected state.
     Radio { text: String, selected: bool },
     /// 下拉菜单：当前值与候选数组。 / Select with current value and options.
-    Select { current: String, options: Vec<String> },
+    Select {
+        current: String,
+        options: Vec<String>,
+    },
     /// 滑块：标签、数值与范围。 / Slider with label, value and range.
-    Slider { label: Option<String>, value: f64, minimum: f64, maximum: f64 },
+    Slider {
+        label: Option<String>,
+        value: f64,
+        minimum: f64,
+        maximum: f64,
+    },
     /// 下拉子/孙项与单选组成员共用形态；选中状态由父编号观察。
     /// Shared option shape; the parent record carries the selection.
     OptionItem { text: String },
@@ -76,9 +88,7 @@ impl DMIBasics {
             | Self::OptionItem { text, .. } => text.clone(),
             Self::TextInput { text, .. } => text.clone(),
             Self::Select { current, .. } => current.clone(),
-            Self::Slider { label, value, .. } => {
-                label.clone().unwrap_or_else(|| value.to_string())
-            }
+            Self::Slider { label, value, .. } => label.clone().unwrap_or_else(|| value.to_string()),
         }
     }
 }
@@ -154,7 +164,9 @@ mod tests {
             "case_observe_probe",
         );
         let snapshot = DMIWidgetSnapshot {
-            basics: DMIBasics::Button { text: "观察".to_owned() },
+            basics: DMIBasics::Button {
+                text: "观察".to_owned(),
+            },
             flags: DMIFlags {
                 enabled: true,
                 clicked: false,
@@ -190,7 +202,10 @@ mod tests {
         ));
         assert!(simple.starts_with("{\"result\":\"OK\""), "{simple}");
         assert!(simple.contains("\"widget_id\":\""), "{simple}");
-        assert!(simple.contains("\"widget_name\":\"case_status_button\""), "{simple}");
+        assert!(
+            simple.contains("\"widget_name\":\"case_status_button\""),
+            "{simple}"
+        );
         assert!(simple.contains("\"widget_type\":\"button\""), "{simple}");
         assert!(simple.contains("\"parent\":\"0\""), "{simple}");
         assert!(simple.contains("\"widget_text\":\"状态检查\""), "{simple}");
@@ -198,7 +213,10 @@ mod tests {
             "{{\"request_type\":\"OBSERVATION\",\"interface\":\"check_widget_status\",\"target_id\":{},\"complexity\":\"standard\"}}",
             record.id.major
         ));
-        assert!(standard.contains("\"widget_text\":\"状态检查\""), "{standard}");
+        assert!(
+            standard.contains("\"widget_text\":\"状态检查\""),
+            "{standard}"
+        );
         assert!(!standard.contains("\"enabled\""), "{standard}");
         let complex = call_dmi(&format!(
             "{{\"request_type\":\"OBSERVATION\",\"interface\":\"check_widget_status\",\"target_id\":{},\"complexity\":\"complex\"}}",
@@ -254,7 +272,10 @@ mod tests {
             select.id.major
         ));
         assert!(standard.contains("\"current\":\"甲\""), "{standard}");
-        assert!(standard.contains("\"options\":[\"甲\",\"乙\"]"), "{standard}");
+        assert!(
+            standard.contains("\"options\":[\"甲\",\"乙\"]"),
+            "{standard}"
+        );
     }
 
     /// 只注册但从未绘制的编号，应答返回 TARGET_ID_INVALID。

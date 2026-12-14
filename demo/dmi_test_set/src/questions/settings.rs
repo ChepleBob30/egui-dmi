@@ -48,21 +48,16 @@ impl SettingsQuestion {
             password: String::new(),
             notifications_on: true,
             quality_mode: "中画质".to_owned(),
-            quality_options: ["低画质", "中画质", "高画质"]
-                .map(str::to_owned)
-                .to_vec(),
+            quality_options: ["低画质", "中画质", "高画质"].map(str::to_owned).to_vec(),
             appearance_name: "深色".to_owned(),
             appearance_options: ["浅色", "深色"].map(str::to_owned).to_vec(),
             operation_name: "标准".to_owned(),
-            operation_options: ["标准", "高性能", "节能"]
-                .map(str::to_owned)
-                .to_vec(),
+            operation_options: ["标准", "高性能", "节能"].map(str::to_owned).to_vec(),
             preset_name: "明亮",
             speed_value: 1.0,
             volume_value: 60,
         }
     }
-
 }
 
 impl TestQuestion for SettingsQuestion {
@@ -95,12 +90,8 @@ impl TestQuestion for SettingsQuestion {
                 ui.horizontal(|ui| {
                     ui.label("画质　");
                     for option in self.quality_options.clone() {
-                        let _ = DMIRadio::in_group(
-                            "q2.5-4",
-                            &mut self.quality_mode,
-                            &option,
-                        )
-                        .show(ui);
+                        let _ =
+                            DMIRadio::in_group("q2.5-4", &mut self.quality_mode, &option).show(ui);
                     }
                 });
                 ui.horizontal(|ui| {
@@ -115,24 +106,17 @@ impl TestQuestion for SettingsQuestion {
                     .individual_ids()
                     .show(ui);
                     ui.label("模式　");
-                    let _ = DMISelect::new(
-                        "q2.5-6",
-                        &mut self.operation_name,
-                        &self.operation_options,
-                    )
-                    .individual_ids()
-                    .dmi_name("q2.5-6")
-                    .show(ui);
+                    let _ =
+                        DMISelect::new("q2.5-6", &mut self.operation_name, &self.operation_options)
+                            .individual_ids()
+                            .dmi_name("q2.5-6")
+                            .show(ui);
                 });
                 ui.horizontal(|ui| {
                     ui.label("预设　");
-                    let _ = DMISelect::grouped(
-                        "q2.5-7",
-                        &mut self.preset_name,
-                        PRESET_GROUPS,
-                    )
-                    .dmi_name("q2.5-7")
-                    .show(ui);
+                    let _ = DMISelect::grouped("q2.5-7", &mut self.preset_name, PRESET_GROUPS)
+                        .dmi_name("q2.5-7")
+                        .show(ui);
                 });
                 ui.horizontal(|ui| {
                     let _ = DMISlider::new(&mut self.speed_value, 0.0..=2.0)

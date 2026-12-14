@@ -158,9 +158,7 @@ impl TestQuestion for AppealQuestion {
         });
         ui.add_space(8.0);
         ui.vertical_centered(|ui| {
-            DMILabel::body(&self.message)
-                .dmi_name("q2.8-2")
-                .show(ui);
+            DMILabel::body(&self.message).dmi_name("q2.8-2").show(ui);
         });
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
@@ -169,17 +167,9 @@ impl TestQuestion for AppealQuestion {
                 "分区" => Self::show_sections(ui),
                 "更多" => {
                     ui.vertical(|ui| {
-                        let _ = DMIButton::new("注销账户")
-                            .dmi_name("q2.8-74")
-                            .show(ui);
-                        let _ = DMIButton::new("退出登录")
-                            .dmi_name("q2.8-75")
-                            .show(ui);
-                        if DMIButton::new("投诉")
-                            .dmi_name("q2.8-76")
-                            .show(ui)
-                            .clicked
-                        {
+                        let _ = DMIButton::new("注销账户").dmi_name("q2.8-74").show(ui);
+                        let _ = DMIButton::new("退出登录").dmi_name("q2.8-75").show(ui);
+                        if DMIButton::new("投诉").dmi_name("q2.8-76").show(ui).clicked {
                             self.complaint_clicked = true;
                             self.message = "投诉已提交".to_owned();
                         }

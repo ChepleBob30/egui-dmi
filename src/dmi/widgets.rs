@@ -13,7 +13,9 @@ static OVERRIDES: OnceLock<Mutex<HashMap<DMIId, Map<String, Value>>>> = OnceLock
 
 fn lock_table() -> std::sync::MutexGuard<'static, HashMap<DMIId, Map<String, Value>>> {
     let table = OVERRIDES.get_or_init(|| Mutex::new(HashMap::new()));
-    table.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    table
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// 写入一个覆盖值。 / Stores one override value.
@@ -26,7 +28,9 @@ pub fn set_override(target: DMIId, name: &str, value: Value) {
 
 /// 读取一个覆盖值。 / Reads one override value.
 pub fn get_override(target: DMIId, name: &str) -> Option<Value> {
-    lock_table().get(&target).and_then(|map| map.get(name).cloned())
+    lock_table()
+        .get(&target)
+        .and_then(|map| map.get(name).cloned())
 }
 
 /// 某编号的全部覆盖值。 / Every override of one widget.
@@ -52,12 +56,7 @@ pub fn string_override(target: DMIId, name: &str) -> Option<String> {
 
 /// 把覆盖值合并进状态记录，保证读到的就是可改的、改的就是读到的。
 /// Merges overrides into a snapshot so reads and writes agree.
-pub fn merge_into(
-    target: DMIId,
-    basics: &mut DMIBasics,
-    flags: &mut DMIFlags,
-    visible: &mut bool,
-) {
+pub fn merge_into(target: DMIId, basics: &mut DMIBasics, flags: &mut DMIFlags, visible: &mut bool) {
     if let Some(text) = string_override(target, "widget_text") {
         basics.set_text(text);
     }

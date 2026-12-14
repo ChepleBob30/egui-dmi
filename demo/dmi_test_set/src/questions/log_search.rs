@@ -38,7 +38,7 @@ const LOG_TEXT: &str = r#"[2026-12-05 10:15:30.123] [main/INFO] Starting applica
 [2026-12-05 10:15:36.100] [main/INFO] Hot-reload successful. Applied 2 new settings.
 
 [2026-12-05 10:15:36.789] [db-pool/ERROR] Failed to obtain connection from pool. Timeout after 5000ms. Active: 20, Idle: 0, Waiting: 14
-[2026-12-05 10:15:36.800] [main/ERROR] Unhandled exception in request handler: 
+[2026-12-05 10:15:36.800] [main/ERROR] Unhandled exception in request handler:
   Caused by: ConnectionResetError(104, 'Connection reset by peer')
   at src/network/handler.rs:142
   at src/main.rs:45
@@ -76,7 +76,6 @@ impl LogSearchQuestion {
                 .collect(),
         }
     }
-
 }
 
 impl TestQuestion for LogSearchQuestion {

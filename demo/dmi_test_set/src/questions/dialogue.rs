@@ -3,14 +3,13 @@
 
 use crate::questions::TestQuestion;
 use eframe::egui;
-use egui_dmi::ui::{
-    DMIButton, DMICheckbox, DMILabel, DMITextInput,
-};
+use egui_dmi::ui::{DMIButton, DMICheckbox, DMILabel, DMITextInput};
 
 /// 服务器地址。 / Server address.
 static ADDRESS: &str = "2001:0db8:85a3:8d3c:1319:8a2e:0370:7348";
 /// 客户端信息。 / Client information.
-static CLIENT_INFO: &str = "服务端版本：v0.1.0\n客户端版本：v0.2.0\n设备信息：portable-pro\n系统版本：15.4";
+static CLIENT_INFO: &str =
+    "服务端版本：v0.1.0\n客户端版本：v0.2.0\n设备信息：portable-pro\n系统版本：15.4";
 /// 用户列表。 / User list.
 static USERS: [&str; 5] = ["Bob", "Chris", "Danny", "Alex", "Boris"];
 /// 对方依次提出的四个问题。 / The four questions asked in order.
@@ -123,7 +122,6 @@ impl DialogueQuestion {
                 .push_str(&format!("对方：{}\n", BAD[self.stage]));
         }
     }
-
 }
 
 impl TestQuestion for DialogueQuestion {
@@ -171,9 +169,7 @@ impl TestQuestion for DialogueQuestion {
                         self.show_client = true;
                     }
                     if self.show_client {
-                        DMILabel::body(CLIENT_INFO)
-                            .dmi_name("q2.6-7")
-                            .show(ui);
+                        DMILabel::body(CLIENT_INFO).dmi_name("q2.6-7").show(ui);
                     }
                     ui.horizontal(|ui| {
                         ui.label("查找　");
@@ -201,9 +197,7 @@ impl TestQuestion for DialogueQuestion {
                 let _ = DMITextInput::new(&mut self.message_input)
                     .dmi_name("q2.6-11")
                     .show(ui);
-                let send = DMIButton::primary("发送")
-                    .dmi_name("q2.6-12")
-                    .show(ui);
+                let send = DMIButton::primary("发送").dmi_name("q2.6-12").show(ui);
                 if send.clicked {
                     self.send();
                 }

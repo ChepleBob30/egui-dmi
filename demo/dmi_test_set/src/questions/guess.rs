@@ -92,14 +92,9 @@ impl TestQuestion for GuessTraining {
                 .label("Z")
                 .dmi_name("q2.0.2-3")
                 .show(ui);
-            let update = DMIButton::primary("确认")
-                .dmi_name("q2.0.2-4")
-                .show(ui);
+            let update = DMIButton::primary("确认").dmi_name("q2.0.2-4").show(ui);
             if update.clicked {
-                if self.x == self.target_x
-                    && self.y == self.target_y
-                    && self.z == self.target_z
-                {
+                if self.x == self.target_x && self.y == self.target_y && self.z == self.target_z {
                     self.message = "发现目标点".to_owned();
                     self.finished = true;
                 } else {
@@ -112,9 +107,7 @@ impl TestQuestion for GuessTraining {
                     .dmi_name("q2.0.2-5")
                     .show(ui);
             } else {
-                DMILabel::body(&self.message)
-                    .dmi_name("q2.0.2-5")
-                    .show(ui);
+                DMILabel::body(&self.message).dmi_name("q2.0.2-5").show(ui);
             }
         });
     }

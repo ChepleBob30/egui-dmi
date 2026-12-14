@@ -2,12 +2,12 @@
 //! Interface implementations: the sample greet; append more per section.
 
 use crate::dmi::call::{
-    fail_response, fail_response_dynamic, ok_response, DMICommand, DMIComplexity,
-    DMIRequestType, REQUEST_TYPE_UNSUPPORTED, TARGET_ID_INVALID, TARGET_ID_MISMATCH,
+    DMICommand, DMIComplexity, DMIRequestType, REQUEST_TYPE_UNSUPPORTED, TARGET_ID_INVALID,
+    TARGET_ID_MISMATCH, fail_response, fail_response_dynamic, ok_response,
 };
 use crate::dmi::observe;
 use crate::dmi::widgets;
-use crate::ui::id::{self, DMIRecord, DMIId, DMIWidgetKind};
+use crate::ui::id::{self, DMIId, DMIRecord, DMIWidgetKind};
 use serde_json::{Map, Value};
 
 /// greet 的 OBSERVATION 实现：系统级欢迎与自检信息，target_id 固定 0 号。
@@ -26,7 +26,10 @@ pub fn greet(command: &DMICommand) -> String {
         DMIComplexity::Standard => "hello, egui.",
         DMIComplexity::Complex => "hello, egui-dmi.",
     };
-    let mut pairs = vec![("greet_text".to_owned(), Value::String(greet_text.to_owned()))];
+    let mut pairs = vec![(
+        "greet_text".to_owned(),
+        Value::String(greet_text.to_owned()),
+    )];
     if command.complexity >= DMIComplexity::Standard {
         pairs.push((
             "project_name".to_owned(),
@@ -34,7 +37,10 @@ pub fn greet(command: &DMICommand) -> String {
         ));
     }
     if command.complexity >= DMIComplexity::Complex {
-        pairs.push(("dependencies".to_owned(), Value::String("egui 0.37.0".to_owned())));
+        pairs.push((
+            "dependencies".to_owned(),
+            Value::String("egui 0.38.0".to_owned()),
+        ));
     }
     ok_response(pairs)
 }
@@ -116,9 +122,18 @@ pub fn status_response(command: &DMICommand) -> String {
     let mut pairs = vec![
         ("widget_id".to_owned(), Value::String(record.id.to_string())),
         ("widget_name".to_owned(), Value::String(record.name.clone())),
-        ("widget_type".to_owned(), Value::String(record.kind.as_str().to_owned())),
-        ("parent".to_owned(), Value::String(record.parent.to_string())),
-        ("widget_text".to_owned(), Value::String(snapshot.basics.widget_text())),
+        (
+            "widget_type".to_owned(),
+            Value::String(record.kind.as_str().to_owned()),
+        ),
+        (
+            "parent".to_owned(),
+            Value::String(record.parent.to_string()),
+        ),
+        (
+            "widget_text".to_owned(),
+            Value::String(snapshot.basics.widget_text()),
+        ),
     ];
     if command.complexity >= DMIComplexity::Standard {
         // 基本信息按组件类型追加：状态字段与候选、范围一并输出。
@@ -137,7 +152,12 @@ pub fn status_response(command: &DMICommand) -> String {
                     Value::Array(options.iter().cloned().map(Value::String).collect()),
                 ));
             }
-            crate::dmi::observe::DMIBasics::Slider { value, minimum, maximum, .. } => {
+            crate::dmi::observe::DMIBasics::Slider {
+                value,
+                minimum,
+                maximum,
+                ..
+            } => {
                 pairs.push(("value".to_owned(), Value::from(*value)));
                 pairs.push(("minimum".to_owned(), Value::from(*minimum)));
                 pairs.push(("maximum".to_owned(), Value::from(*maximum)));
@@ -171,9 +191,7 @@ pub fn switch_widget_visibility(command: &DMICommand) -> String {
     };
     if let Some((argument, _)) = command.arguments.iter().next() {
         return fail_response_dynamic(
-            format!(
-                "Interface switch_widget_visibility does not accept argument \"{argument}\"."
-            ),
+            format!("Interface switch_widget_visibility does not accept argument \"{argument}\"."),
             "ARGUMENT_NOT_FOUND",
             format!(
                 "Remove \"{argument}\" and send only request_type, interface, target_id and complexity."
@@ -379,7 +397,10 @@ mod tests {
             "case_list_simple_child",
             parent,
         );
-        let item = find_widget(&call_dmi(&list_command(0, "simple")), "case_list_simple_child");
+        let item = find_widget(
+            &call_dmi(&list_command(0, "simple")),
+            "case_list_simple_child",
+        );
         assert_eq!(item["id"], Value::String(child.to_string()));
         assert_eq!(
             item["name"],

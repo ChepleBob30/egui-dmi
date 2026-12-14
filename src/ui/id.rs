@@ -203,12 +203,7 @@ impl Default for DMIRegistry {
 impl DMIRegistry {
     /// 登记或复用主编号；命中直接复用条目，绝不触碰条目列表。
     /// Register or reuse; hits reuse the record without touching the table.
-    fn allocate(
-        &mut self,
-        _egui_id: Id,
-        kind: DMIWidgetKind,
-        name: &str,
-    ) -> DMIId {
+    fn allocate(&mut self, _egui_id: Id, kind: DMIWidgetKind, name: &str) -> DMIId {
         // 名称为空时拒绝登记，直接返回系统编号。
         // An empty name refuses registration; the system id comes back.
         if name.is_empty() {
@@ -299,12 +294,7 @@ pub fn allocate(_egui_id: Id, kind: DMIWidgetKind, name: &str) -> DMIId {
 
 /// 登记子组件：父编号必须已在注册表中，否则拒绝。
 /// Registers a child; the parent id must already exist in the registry.
-pub fn allocate_child(
-    _egui_id: Id,
-    kind: DMIWidgetKind,
-    name: &str,
-    parent: DMIId,
-) -> DMIId {
+pub fn allocate_child(_egui_id: Id, kind: DMIWidgetKind, name: &str, parent: DMIId) -> DMIId {
     with_registry(|registry| registry.allocate_child(_egui_id, kind, name, parent))
 }
 
@@ -446,9 +436,7 @@ mod tests {
                 .count()
         };
         let before = rejected_count();
-        assert!(
-            allocate(Id::NULL.with("rej_empty_name"), DMIWidgetKind::Button, "").is_system()
-        );
+        assert!(allocate(Id::NULL.with("rej_empty_name"), DMIWidgetKind::Button, "").is_system());
         assert!(
             allocate_child(
                 Id::NULL.with("rej_orphan"),

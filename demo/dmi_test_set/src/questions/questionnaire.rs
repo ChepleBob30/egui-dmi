@@ -125,7 +125,6 @@ impl QuestionnaireQuestion {
             comment: String::new(),
         }
     }
-
 }
 
 impl TestQuestion for QuestionnaireQuestion {
@@ -145,12 +144,8 @@ impl TestQuestion for QuestionnaireQuestion {
                         .show(ui);
                     for option in item.options {
                         let group_name = format!("q2.2-{}", item.number * 2);
-                        let _ = DMIRadio::in_group(
-                            &group_name,
-                            &mut self.answers[index],
-                            option,
-                        )
-                        .show(ui);
+                        let _ = DMIRadio::in_group(&group_name, &mut self.answers[index], option)
+                            .show(ui);
                     }
                     ui.add_space(8.0);
                 }

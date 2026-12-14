@@ -30,15 +30,16 @@ impl TestShell {
     /// 启动控制台，按配置决定是否创建日志。 / Starts the console and optional log.
     pub fn new(context: &egui::Context, config: ShellConfig) -> Self {
         let console = DMIConsole::spawn(context);
-        let log_file = config.log_path.as_deref().and_then(|path| {
-            match DMILogFile::create(path) {
+        let log_file = config
+            .log_path
+            .as_deref()
+            .and_then(|path| match DMILogFile::create(path) {
                 Ok(file) => Some(file),
                 Err(error) => {
                     eprintln!("日志文件创建失败：{error}");
                     None
                 }
-            }
-        });
+            });
         Self {
             console,
             log_file,
@@ -52,20 +53,17 @@ impl TestShell {
         egui::Panel::top("dmi_test_header").show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.heading(title);
-                ui.with_layout(
-                    egui::Layout::right_to_left(egui::Align::Center),
-                    |ui| {
-                        let (label, name) = if self.show_end_button {
-                            ("结束作答", "end_answer")
-                        } else {
-                            ("跳过题目", "skip_question")
-                        };
-                        let update = DMIButton::new(label).dmi_name(name).show(ui);
-                        if update.clicked {
-                            self.finish(ui.ctx());
-                        }
-                    },
-                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let (label, name) = if self.show_end_button {
+                        ("结束作答", "end_answer")
+                    } else {
+                        ("跳过题目", "skip_question")
+                    };
+                    let update = DMIButton::new(label).dmi_name(name).show(ui);
+                    if update.clicked {
+                        self.finish(ui.ctx());
+                    }
+                });
             });
         });
     }

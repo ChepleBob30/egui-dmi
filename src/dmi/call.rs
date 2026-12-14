@@ -259,12 +259,21 @@ pub fn ok_response(pairs: Vec<(String, Value)>) -> String {
 pub fn fail_response(failure: &DMIFailure, complexity: DMIComplexity) -> String {
     let mut object = Map::new();
     object.insert("result".to_owned(), Value::String("FAILED".to_owned()));
-    object.insert("error_code".to_owned(), Value::String(failure.code.to_owned()));
+    object.insert(
+        "error_code".to_owned(),
+        Value::String(failure.code.to_owned()),
+    );
     if complexity >= DMIComplexity::Standard {
-        object.insert("reason".to_owned(), Value::String(failure.reason.to_owned()));
+        object.insert(
+            "reason".to_owned(),
+            Value::String(failure.reason.to_owned()),
+        );
     }
     if complexity >= DMIComplexity::Complex {
-        object.insert("suggestion".to_owned(), Value::String(failure.suggestion.to_owned()));
+        object.insert(
+            "suggestion".to_owned(),
+            Value::String(failure.suggestion.to_owned()),
+        );
     }
     Value::Object(object).to_string()
 }
@@ -330,8 +339,8 @@ pub fn execute(command: &str, reply: Sender<String>) {
             return;
         }
     };
-    let cross_frame = parsed.interface == "change_widget_status"
-        && parsed.request_type == DMIRequestType::State;
+    let cross_frame =
+        parsed.interface == "change_widget_status" && parsed.request_type == DMIRequestType::State;
     if cross_frame {
         // State 请求交给等待表，校验失败会直接送回错误应答。
         // State requests go to the pending table and answer errors on the channel.
@@ -408,7 +417,10 @@ mod tests {
     #[test]
     fn invalid_inputs_map_to_dedicated_codes() {
         let broken = call_dmi("{not json");
-        assert!(broken.contains("COMMAND_JSON_INVALID"), "解析失败兜底 standard");
+        assert!(
+            broken.contains("COMMAND_JSON_INVALID"),
+            "解析失败兜底 standard"
+        );
         assert!(broken.contains("\"reason\""));
         let lowercase_type = call_dmi(&greet_command("observation", "0", "simple"));
         assert!(lowercase_type.contains("REQUEST_TYPE_INVALID"));
@@ -417,9 +429,15 @@ mod tests {
         let wrong_target = call_dmi(&greet_command("OBSERVATION", "1.2", "complex"));
         assert!(wrong_target.contains("TARGET_ID_MISMATCH"));
         let removed_access = call_dmi(&greet_command("ACCESS", "0", "complex"));
-        assert!(removed_access.contains("REQUEST_TYPE_INVALID"), "{removed_access}");
+        assert!(
+            removed_access.contains("REQUEST_TYPE_INVALID"),
+            "{removed_access}"
+        );
         let state_greet = call_dmi(&greet_command("STATE", "0", "complex"));
-        assert!(state_greet.contains("REQUEST_TYPE_UNSUPPORTED"), "{state_greet}");
+        assert!(
+            state_greet.contains("REQUEST_TYPE_UNSUPPORTED"),
+            "{state_greet}"
+        );
     }
 
     /// target_id 形态约定：数字单级小数、字符串多级路径、超限拒绝。
@@ -442,11 +460,27 @@ mod tests {
         );
         assert_eq!(
             parse_target_id(&Value::String("1.2.3.4.5".to_owned())),
-            Some(DMIId::new(1).child(2).unwrap().child(3).unwrap().child(4).unwrap().child(5).unwrap()),
+            Some(
+                DMIId::new(1)
+                    .child(2)
+                    .unwrap()
+                    .child(3)
+                    .unwrap()
+                    .child(4)
+                    .unwrap()
+                    .child(5)
+                    .unwrap()
+            ),
             "主号加四段小数恰为深度上限"
         );
-        assert_eq!(parse_target_id(&Value::String("1.2.3.4.5.6".to_owned())), None);
-        assert_eq!(parse_target_id(&serde_json::from_str::<Value>("-1").unwrap()), None);
+        assert_eq!(
+            parse_target_id(&Value::String("1.2.3.4.5.6".to_owned())),
+            None
+        );
+        assert_eq!(
+            parse_target_id(&serde_json::from_str::<Value>("-1").unwrap()),
+            None
+        );
         assert_eq!(parse_target_id(&Value::String("abc".to_owned())), None);
     }
 

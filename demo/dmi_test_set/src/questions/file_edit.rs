@@ -144,17 +144,13 @@ impl TestQuestion for FileEditQuestion {
                 let _ = DMIRadio::in_group("q2.7-1", &mut self.file, option).show(ui);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let update = DMIButton::primary("保存")
-                    .dmi_name("q2.7-2")
-                    .show(ui);
+                let update = DMIButton::primary("保存").dmi_name("q2.7-2").show(ui);
                 save_requested = update.clicked;
             });
         });
         ui.add_space(6.0);
         ui.vertical_centered(|ui| {
-            DMILabel::body(&self.message)
-                .dmi_name("q2.7-3")
-                .show(ui);
+            DMILabel::body(&self.message).dmi_name("q2.7-3").show(ui);
         });
         let mut collected: Vec<(&'static str, DMIId)> = Vec::new();
         egui::ScrollArea::vertical()

@@ -94,11 +94,7 @@ fn prompt_model() -> Result<String, String> {
 }
 
 /// 启动一道题并等待退出。 / Starts one question and waits for it.
-fn run_child(
-    executable: &Path,
-    question: &str,
-    log_path: Option<&Path>,
-) -> Result<bool, String> {
+fn run_child(executable: &Path, question: &str, log_path: Option<&Path>) -> Result<bool, String> {
     eprintln!("开始题目 {question}");
     let mut command = Command::new(executable);
     command.arg("--question").arg(question);
@@ -141,6 +137,9 @@ mod tests {
     #[test]
     fn score_file_name_includes_complexity() {
         assert_eq!(score_file_name("ds", "simple"), "ds_score(simple).md");
-        assert_eq!(score_file_name("model-x", "complex"), "model-x_score(complex).md");
+        assert_eq!(
+            score_file_name("model-x", "complex"),
+            "model-x_score(complex).md"
+        );
     }
 }
